@@ -2,6 +2,6 @@
 // Der «publishable key» ist öffentlich und darf hier stehen: Er erlaubt nur
 // die freigegebenen Funktionen, alle Tabellen sind gesperrt.
 window.MZD_CONFIG = {
-  supabaseUrl: '',   // z. B. https://xxxx.supabase.co  (leer = lokaler Test)
-  supabaseKey: '',   // sb_publishable_...
+  supabaseUrl: 'https://sfgueazzdafaacrievhd.supabase.co',
+  supabaseKey: 'sb_publishable_EF4jKTAaU91rGHsdadW2pw_1HRq6fJV',
 };

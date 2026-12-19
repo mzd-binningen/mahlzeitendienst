@@ -2,7 +2,7 @@
 import { store } from './ui.js';
 
 const cfg = window.MZD_CONFIG || {};
-const url = cfg.supabaseUrl || location.origin;   // leer = lokaler Testserver
+const url = (location.hostname === 'localhost' ? location.origin : cfg.supabaseUrl) || location.origin;   // localhost = lokaler Testserver
 const key = cfg.supabaseKey || 'local-test-key';
 
 export const sb = window.supabase.createClient(url, key, {

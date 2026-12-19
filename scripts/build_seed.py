@@ -160,3 +160,42 @@ with open(out_dir / "start-pins.csv", "w", newline="", encoding="utf-8") as f:
 (out_dir / "pins.json").write_text(json.dumps({dv["display_name"]: dv["pin"] for dv in drivers.values()}, ensure_ascii=False))
 
 print(f"{len(drivers)} Fahrer, {len(days)} Tage, {len(entries)} Einträge, Versionen: {versions}")
+
+# ---------- Kompakte Variante (für die Übertragung in Supabase) ----------
+order_ids = [dv["id"] for dv in sorted(drivers.values(), key=lambda x: x["sort_order"])]
+code1 = {"WK": "W"}
+c = ["-- Startdaten kompakt. Enthält Personendaten!", "begin;"]
+c += [l for l in out if l.startswith("insert into public.drivers")]
+pids = {}
+for start in range(1, 13, 2):
+    s = datetime.date(2026, start, 1)
+    e = datetime.date(2026, start + 2, 1) - datetime.timedelta(days=1) if start < 11 else datetime.date(2026, 12, 31)
+    vdate = versions.get(start + 1) or versions.get(start) or e
+    c.append(f"insert into public.periods(title, start_date, end_date, status, version, published_at, changed_at) values "
+             f"({q(MONTHS[start-1] + ' – ' + MONTHS[start] + ' 2026')}, '{s}', '{e}', 'veroeffentlicht', 1, '{vdate} 12:00+01', '{vdate} 12:00+01');")
+c.append("insert into public.days(date, period_id, required, closed, note) select g::date, "
+         "(select id from public.periods p where g::date between p.start_date and p.end_date), 4, "
+         "extract(isodow from g) >= 6, case when extract(isodow from g) >= 6 then 'Wochenende' end "
+         "from generate_series('2026-01-01'::date, '2026-12-31'::date, interval '1 day') g;")
+ov = []
+for dd, info in sorted(days.items()):
+    wk = dd.isoweekday() >= 6
+    if info["closed"] != wk or (info["note"] or None) != ("Wochenende" if wk else None) or info["required"] != 4:
+        ov.append(f"('{dd}',{info['required']},{'true' if info['closed'] else 'false'},{q(info['note'])})")
+if ov:
+    c.append("update public.days d set required = v.r, closed = v.c, note = v.n from (values " + ",".join(ov) +
+             ") v(dt, r, c, n) where d.date = v.dt::date;")
+rowsc = []
+for dd in sorted(days):
+    s = "".join(code1.get(entries.get((i, dd)), entries.get((i, dd)) or ".") for i in order_ids)
+    if s.strip("."):
+        rowsc.append(f"('{dd}','{s}')")
+c.append("insert into public.entries(driver_id, date, plan) select d.id, x.dt::date, "
+         "case substr(x.s, d.rn::int, 1) when 'W' then 'WK' else substr(x.s, d.rn::int, 1) end "
+         "from (values " + ",\n".join(rowsc) + ") x(dt, s) "
+         "cross join (select id, row_number() over (order by sort_order) rn from public.drivers) d "
+         "where substr(x.s, d.rn::int, 1) <> '.';")
+c += [l for l in out if l.startswith("insert into public.staff_invites")]
+c.append("commit;")
+(out_dir / "seed_compact.sql").write_text("\n".join(c) + "\n", encoding="utf-8")
+print("kompakt:", len("\n".join(c)), "Zeichen")
