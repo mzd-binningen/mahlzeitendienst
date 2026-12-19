@@ -1,9 +1,12 @@
 // Verbindung zu Supabase. Alle Daten laufen über freigegebene Funktionen (RPC).
 import { store } from './ui.js';
 
-const cfg = window.MZD_CONFIG || {};
-const url = (location.hostname === 'localhost' ? location.origin : cfg.supabaseUrl) || location.origin;   // localhost = lokaler Testserver
-const key = cfg.supabaseKey || 'local-test-key';
+// Feste Werte als Rückfall, falls config.js einmal nicht geladen werden kann
+const DEFAULTS = { supabaseUrl: 'https://sfgueazzdafaacrievhd.supabase.co', supabaseKey: 'sb_publishable_EF4jKTAaU91rGHsdadW2pw_1HRq6fJV' };
+const cfg = { ...DEFAULTS, ...(window.MZD_CONFIG || {}) };
+const local = location.hostname === 'localhost';   // lokaler Testserver
+const url = local ? location.origin : cfg.supabaseUrl;
+const key = local ? 'local-test-key' : cfg.supabaseKey;
 
 export const sb = window.supabase.createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'mzd-staff-auth' },
