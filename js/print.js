@@ -1,10 +1,11 @@
 // Druckansicht (A4 quer) – ersetzt «Print to PDF» aus Excel
-import { h, mount, errText, fmtStamp, MONTHS, legend, brand } from './ui.js';
+import { h, mount, errText, fmtStamp, MONTHS, legend, brand, pageSize } from './ui.js';
 import { driver } from './api.js';
 import { staffPrintData } from './staff.js';
 import { planTable, key, monthsOf } from './plan-table.js';
 
 export async function viewPrint(periodId, month) {
+  pageSize('landscape');
   mount(h('div', { class: 'boot' }, 'Druckansicht wird vorbereitet …'));
   let src = await staffPrintData(periodId);
   if (!src && driver.token) {

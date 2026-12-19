@@ -3,7 +3,8 @@ import { sb } from './api.js';
 import { viewNames, viewPin, viewHome, viewPlan, viewForm, viewKonto } from './driver.js';
 import { staffRoute, passwordRecoveryModal, resetStaff } from './staff.js';
 import { viewPrint } from './print.js';
-import { toast, errText } from './ui.js';
+import { viewInstall } from './install.js';
+import { toast, errText, pageSize } from './ui.js';
 
 let recovering = false;
 sb.auth.onAuthStateChange((event) => {
@@ -27,6 +28,7 @@ async function route() {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   document.querySelectorAll('.pop, .modal-bg').forEach(x => { if (!recovering) x.remove(); });
   recovering = false;
+  pageSize('landscape');
   try {
     switch (parts[0]) {
       case undefined: return viewNames();
@@ -36,6 +38,7 @@ async function route() {
       case 'umfrage': return viewForm(parts[1]);
       case 'konto': return viewKonto();
       case 'druck': return viewPrint(parts[1], parts[2]);
+      case 'app': return viewInstall();
       case 'admin': return staffRoute(parts.slice(1));
       default: location.hash = '#/';
     }

@@ -155,3 +155,10 @@ export function brand(size = '', href = null) {
     '<span class="word"><b>Mahlzeitendienst</b><span>Binningen</span></span>';
   return el;
 }
+
+// Seitenformat für den Druck (Plan quer, Anleitung hoch)
+export function pageSize(orientation) {
+  let st = document.getElementById('page-size');
+  if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.append(st); }
+  st.textContent = `@page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '8mm' : '12mm'}; }`;
+}

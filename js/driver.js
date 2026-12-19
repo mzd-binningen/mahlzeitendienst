@@ -4,6 +4,7 @@ import { h, fill, mount, toast, errText, modal, confirmBox, busy, d, iso, todayI
 import { rpc, driver } from './api.js';
 import { buildIcs, downloadIcs } from './ics.js';
 import { planTable, key, monthsOf } from './plan-table.js';
+import { installHint, installNow, isStandalone } from './install.js';
 
 
 function shell(active, ...content) {
@@ -26,7 +27,10 @@ export async function viewNames() {
     h('h1', { class: 'd-hello', style: { marginTop: '1.4rem' } }, 'Einsatzplan'),
     h('p', { class: 'muted' }, 'Bitte tippe auf deinen Namen.'),
     box,
-    h('p', { class: 'small muted', style: { marginTop: '2.5rem', textAlign: 'center' } },
+    isStandalone() ? null : h('a', { class: 'card install-hint', href: '#/app', style: { display: 'flex', gap: '.8rem', alignItems: 'center', textDecoration: 'none', color: 'inherit', marginTop: '1.4rem' } },
+      h('img', { src: 'img/icon-180.png', alt: '', class: 'hint-icon' }),
+      h('div', { class: 'grow' }, h('b', {}, '📲 Als App auf den Home-Bildschirm'), h('div', { class: 'small muted' }, 'Anleitung für iPhone, iPad und Android'))),
+    h('p', { class: 'small muted', style: { marginTop: '2rem', textAlign: 'center' } },
       h('a', { href: '#/admin' }, 'Zentrale Dienste & Admin'))));
   try {
     const names = await rpc('d_names');
@@ -95,6 +99,7 @@ export async function viewHome() {
 
   const settings = unwrapSettings(data.settings);
   const parts = [], side = [];
+  const hint = installHint();
 
   for (const p of data.open_periods) {
     parts.push(h('div', { class: 'card ' + (p.submitted_at ? 'ok' : 'alert') },
@@ -164,6 +169,10 @@ export async function viewHome() {
     h('div', { class: 'kicker', style: { color: 'var(--green)' } }, 'Dein Jahr ' + data.today.slice(0, 4)),
     h('div', { class: 'stat', style: { fontSize: '2.4rem', fontWeight: 800, color: 'var(--blue)' } }, data.year_count),
     h('div', { class: 'small muted' }, 'Einsätze gefahren – herzlichen Dank!')));
+  if (hint) {
+    if (window.innerWidth >= 980) side.unshift(hint);
+    else { const heroIdx = parts.findIndex(x => x.classList && x.classList.contains('hero')); parts.splice(heroIdx >= 0 ? heroIdx + 1 : parts.length, 0, hint); }
+  }
   fill(body, h('div', { class: 'home-grid' }, h('div', { class: 'col' }, parts), h('div', { class: 'col' }, side)));
 }
 
@@ -419,8 +428,11 @@ export function viewKonto() {
         toast('PIN geändert');
       } }, 'PIN speichern')),
     h('div', { class: 'card' },
-      h('h2', {}, 'Tipp'),
-      h('p', { class: 'muted' }, 'Auf dem Handy kannst du den Einsatzplan auf den Home-Bildschirm legen: im Browser auf «Teilen» bzw. «⋮» tippen und «Zum Home-Bildschirm» wählen.')),
+      h('h2', {}, 'Als App speichern'),
+      isStandalone() ? h('p', { class: 'muted' }, '✅ Du benutzt den Einsatzplan bereits als App auf dem Home-Bildschirm.')
+        : h('p', { class: 'muted' }, 'Lege den Einsatzplan mit dem blau-grünen Symbol auf deinen Home-Bildschirm. Dann öffnest du ihn mit einem Tipp wie eine App.'),
+      isStandalone() ? null : h('div', { class: 'row' },
+        h('a', { class: 'btn', href: '#/app' }, '📲 Anleitung iPhone / Android'))),
     h('div', { class: 'card' },
       h('h2', {}, 'Fragen?'),
       h('p', {}, 'Tim Wehrli, Mahlzeitendienst', h('br'), h('a', { href: 'tel:+41763660161' }, '076 366 01 61'), ' · ',
