@@ -5,6 +5,7 @@ import { rpc, driver } from './api.js';
 import { buildIcs, downloadIcs } from './ics.js';
 import { planTable, key, monthsOf } from './plan-table.js';
 import { installHint, installNow, isStandalone } from './install.js';
+import { icon } from './icons.js';
 
 
 function shell(active, ...content) {
@@ -13,9 +14,9 @@ function shell(active, ...content) {
   return h('div', {},
     h('div', { class: 'd-shell' + (wide ? ' wide' : '') }, h('div', { class: 'd-top' }, brand('', '#/home')), ...content),
     h('nav', { class: 'tabbar', 'aria-label': 'Navigation' },
-      tab('#/home', '🚗', 'Meine Einsätze', 'home'),
-      tab('#/plan', '📅', 'Einsatzplan', 'plan'),
-      tab('#/konto', '⚙️', 'Konto', 'konto')));
+      tab('#/home', icon('car', 22), 'Meine Einsätze', 'home'),
+      tab('#/plan', icon('calendar', 22), 'Einsatzplan', 'plan'),
+      tab('#/konto', icon('settings', 22), 'Konto', 'konto')));
 }
 
 // ---------------- Anmeldung ----------------
@@ -29,7 +30,7 @@ export async function viewNames() {
     box,
     isStandalone() ? null : h('a', { class: 'card install-hint', href: '#/app', style: { display: 'flex', gap: '.8rem', alignItems: 'center', textDecoration: 'none', color: 'inherit', marginTop: '1.4rem' } },
       h('img', { src: 'img/icon-180.png', alt: '', class: 'hint-icon' }),
-      h('div', { class: 'grow' }, h('b', {}, '📲 Als App auf den Home-Bildschirm'), h('div', { class: 'small muted' }, 'Anleitung für iPhone, iPad und Android'))),
+      h('div', { class: 'grow' }, h('b', {}, 'Als App auf den Home-Bildschirm'), h('div', { class: 'small muted' }, 'Anleitung für iPhone, iPad und Android'))),
     h('p', { class: 'small muted', style: { marginTop: '2rem', textAlign: 'center' } },
       h('a', { href: '#/admin' }, 'Zentrale Dienste & Admin'))));
   try {
@@ -71,7 +72,7 @@ export function viewPin(id) {
     ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(n => h('button', { onclick: () => press(n), 'aria-label': n }, n)),
     h('button', { class: 'fn', onclick: () => (location.hash = '#/') }, 'Zurück'),
     h('button', { onclick: () => press('0') }, '0'),
-    h('button', { class: 'fn', onclick: () => press('⌫'), 'aria-label': 'Löschen' }, '⌫'));
+    h('button', { class: 'fn', onclick: () => press('⌫'), 'aria-label': 'Löschen' }, icon('backspace', 28)));
   const hidden = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'one-time-code', style: { position: 'absolute', opacity: 0, width: '1px', height: '1px' },
     oninput: e => { const v = e.target.value.replace(/\D/g, ''); e.target.value = ''; for (const c of v) press(c); } });
   document.onkeydown = e => {
@@ -121,7 +122,7 @@ export async function viewHome() {
       h('div', {}, `${settings.event_start}–${settings.event_end} Uhr`),
       n.others.length ? h('p', { class: 'muted', style: { marginTop: '.4rem' } }, 'Mit: ' + n.others.join(', ')) : null,
       h('div', { class: 'row', style: { marginTop: '.8rem' } },
-        h('button', { class: 'btn on-dark', onclick: () => icsFor([n], settings) }, '📆 In den Kalender'),
+        h('button', { class: 'btn on-dark', onclick: () => icsFor([n], settings) }, icon('calendarAdd', 18), 'In den Kalender'),
         hasOpenReq(data, n.date) ? h('span', { class: 'pill amber' }, 'Anfrage offen') :
           h('button', { class: 'btn on-dark outline', onclick: () => askCancel(n.date) }, 'Ich kann nicht'))));
   } else {
@@ -141,7 +142,7 @@ export async function viewHome() {
         e.target.closest('.card').querySelectorAll('li.more').forEach(li => li.classList.toggle('hidden'));
         e.target.textContent = e.target.textContent.startsWith('Alle') ? 'Weniger anzeigen' : `Alle ${next.length - 1} anzeigen`;
       } }, `Alle ${next.length - 1} anzeigen`) : null,
-      h('button', { class: 'btn light block', style: { marginTop: '.8rem' }, onclick: () => icsFor(next, settings) }, '📆 Alle Einsätze in den Kalender')));
+      h('button', { class: 'btn light block', style: { marginTop: '.8rem' }, onclick: () => icsFor(next, settings) }, icon('calendarAdd', 18), 'Alle Einsätze in den Kalender')));
   }
 
   if (data.ersatz.length) {
@@ -254,7 +255,7 @@ export async function viewPlan() {
         h('div', { class: 'view-toggle' },
           h('button', { class: planState.view === 'list' ? 'on' : '', onclick: () => setView('list') }, 'Liste'),
           h('button', { class: planState.view === 'table' ? 'on' : '', onclick: () => setView('table') }, 'Tabelle')),
-        h('a', { class: 'btn ghost sm', href: `#/druck/${period.id}/${mk}`, target: '_blank' }, '🖨 Drucken')));
+        h('a', { class: 'btn ghost sm', href: `#/druck/${period.id}/${mk}`, target: '_blank' }, icon('printer', 17), 'Drucken')));
     let content;
     if (planState.view === 'table') {
       const hasFuture = days.some(dy => dy.date >= today) && days.some(dy => dy.date < today);
@@ -284,7 +285,7 @@ export async function viewPlan() {
             ones.map(dr => h('span', { class: 'nm' + (dr.id === data.me ? ' me' : '') }, dr.name, changed.has(key(dy.date, dr.id)) ? h('span', { class: 'dot', title: 'kürzlich geändert' }) : null)),
             es.map(dr => h('span', { class: 'nm e' + (dr.id === data.me ? ' me' : '') }, 'Ersatz: ' + dr.name))),
           !past && mine !== '1' && !ok ? h('button', { class: 'btn ghost sm', style: { marginTop: '.3rem' },
-            onclick: () => requestModal(dy.date, 'zusatz', viewPlan) }, '＋ Ich kann an diesem Tag fahren') : null);
+            onclick: () => requestModal(dy.date, 'zusatz', viewPlan) }, icon('plus', 17), 'Ich kann an diesem Tag fahren') : null);
       }), h('p', { class: 'small muted' }, h('span', { class: 'changed-dot' }), ' = in den letzten Tagen geändert'));
     }
     fill(body, h('h1', {}, 'Einsatzplan'), nav, tools, content);
@@ -332,7 +333,7 @@ export async function viewForm(periodId) {
     }
     if (day.closed) { list.append(h('div', { class: 'wish-row closed' }, h('div', { class: 'day' }, fmtShort(day.date)), day.note || 'kein Dienst')); continue; }
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': fmtLong(day.date) },
-      [['kann', '✓ Fahren'], ['ersatz', 'Ersatz'], ['nicht', '✕ Nein']].map(([v, l]) =>
+      [['kann', [icon('check', 18), 'Fahren']], ['ersatz', 'Ersatz'], ['nicht', [icon('x', 18), 'Nein']]].map(([v, l]) =>
         h('button', { 'data-v': v, class: wishes.get(day.date) === v ? 'on' : '', disabled: !editable, 'aria-pressed': wishes.get(day.date) === v ? 'true' : 'false',
           onclick: () => setWish(day.date, wishes.get(day.date) === v ? null : v) }, l)));
     const row = h('div', { class: 'wish-row' },
@@ -349,7 +350,7 @@ export async function viewForm(periodId) {
   const from = h('input', { type: 'date', min: p.start_date, max: p.end_date });
   const to = h('input', { type: 'date', min: p.start_date, max: p.end_date });
   const tools = editable ? h('details', { class: 'card tools' },
-    h('summary', {}, '⚡ Schnell ausfüllen'),
+    h('summary', {}, icon('zap', 18), ' Schnell ausfüllen'),
     h('div', { class: 'field' }, h('label', {}, 'An diesen Wochentagen kann ich fahren:'), wdChips),
     h('div', { class: 'row' },
       h('button', { class: 'btn sm', onclick: () => {
@@ -391,9 +392,9 @@ export async function viewForm(periodId) {
       : 'Die Umfrage ist geschlossen. Hier siehst du, was du eingetragen hast.'),
     p.note ? h('div', { class: 'banner info' }, p.note) : null,
     h('div', { class: 'card' }, h('div', { class: 'legend' },
-      h('span', {}, h('b', { class: 'code-1' }, '✓'), 'Fahren – ich kann gerne fahren'),
+      h('span', {}, h('b', { class: 'code-1' }, icon('check', 14)), 'Fahren – ich kann gerne fahren'),
       h('span', {}, h('b', { class: 'code-E' }, 'E'), 'Ersatz – nur wenn es mich braucht'),
-      h('span', {}, h('b', { class: 'code-F' }, '✕'), 'Nein – ich kann nicht (Ferien, Termin)')),
+      h('span', {}, h('b', { class: 'code-F' }, icon('x', 14)), 'Nein – ich kann nicht (Ferien, Termin)')),
       h('p', { class: 'small muted', style: { margin: '.6rem 0 0' } }, 'Ein Einsatz dauert jeweils von 11 bis 13 Uhr. Ob du wirklich eingeteilt wirst, siehst du, sobald der Plan veröffentlicht ist.')),
     tools, list,
     editable ? h('div', { class: 'sticky-save' }, h('div', { class: 'inner' }, counter, saveBtn)) : null,
@@ -415,7 +416,7 @@ export function viewKonto() {
         const data = homeCache || await busy(e.target, () => driver.call('d_home'));
         if (!data.next.length) return toast('Zurzeit sind keine Einsätze geplant');
         icsFor(data.next, unwrapSettings(data.settings));
-      } }, '📆 Meine Einsätze in den Kalender')),
+      } }, icon('calendarAdd', 18), 'Meine Einsätze in den Kalender')),
     h('div', { class: 'card' },
       h('h2', {}, 'PIN ändern'),
       h('div', { class: 'field' }, h('label', {}, 'Bisheriger PIN'), oldPin),
@@ -429,10 +430,10 @@ export function viewKonto() {
       } }, 'PIN speichern')),
     h('div', { class: 'card' },
       h('h2', {}, 'Als App speichern'),
-      isStandalone() ? h('p', { class: 'muted' }, '✅ Du benutzt den Einsatzplan bereits als App auf dem Home-Bildschirm.')
+      isStandalone() ? h('p', { class: 'muted' }, icon('checkCircle', 18, 'ok-ic'), ' Du benutzt den Einsatzplan bereits als App auf dem Home-Bildschirm.')
         : h('p', { class: 'muted' }, 'Lege den Einsatzplan mit dem blau-grünen Symbol auf deinen Home-Bildschirm. Dann öffnest du ihn mit einem Tipp wie eine App.'),
       isStandalone() ? null : h('div', { class: 'row' },
-        h('a', { class: 'btn', href: '#/app' }, '📲 Anleitung iPhone / Android'))),
+        h('a', { class: 'btn', href: '#/app' }, icon('app', 18), 'Anleitung iPhone / Android'))),
     h('div', { class: 'card' },
       h('h2', {}, 'Fragen?'),
       h('p', {}, 'Tim Wehrli, Mahlzeitendienst', h('br'), h('a', { href: 'tel:+41763660161' }, '076 366 01 61'), ' · ',

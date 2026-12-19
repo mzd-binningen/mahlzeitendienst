@@ -1,5 +1,6 @@
 // Druckansicht (A4 quer) – ersetzt «Print to PDF» aus Excel
 import { h, mount, errText, fmtStamp, MONTHS, legend, brand, pageSize } from './ui.js';
+import { icon } from './icons.js';
 import { driver } from './api.js';
 import { staffPrintData } from './staff.js';
 import { planTable, key, monthsOf } from './plan-table.js';
@@ -29,7 +30,7 @@ export async function viewPrint(periodId, month) {
   document.title = `Einsatzplan ${period.title}`;
   mount(h('div', {},
     h('div', { class: 'print-bar no-print' },
-      h('button', { class: 'btn', onclick: () => window.print() }, '🖨 Drucken / Als PDF speichern'),
+      h('button', { class: 'btn', onclick: () => window.print() }, icon('printer', 18), 'Drucken / Als PDF speichern'),
       h('button', { class: 'btn light', onclick: () => (history.length > 1 ? history.back() : window.close()) }, 'Schliessen'),
       h('span', { class: 'small muted', style: { alignSelf: 'center' } }, 'Tipp: Im Druckdialog «Als PDF speichern» wählen, dann kann das PDF z. B. in Teams abgelegt werden.')),
     keys.map(mk => {

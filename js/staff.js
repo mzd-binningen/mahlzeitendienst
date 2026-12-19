@@ -3,6 +3,7 @@ import { h, fill, mount, toast, errText, modal, confirmBox, busy, d, iso, todayI
   fmtDate, fmtStamp, WD, MONTHS, CODE_LABEL, WISH_LABEL, legend, brand } from './ui.js';
 import { sb, rpc } from './api.js';
 import { planTable, key, istCount, monthsOf } from './plan-table.js';
+import { icon } from './icons.js';
 
 let me = null;          // { email, name, role }
 let openReq = 0;
@@ -96,19 +97,19 @@ export function passwordRecoveryModal() {
 
 // ---------------- Rahmen ----------------
 function shell(active, ...content) {
-  const items = [['', '🏠', 'Übersicht'], ['anfragen', '📨', 'Anfragen'], ['fahrer', '👥', 'Fahrer'], ['abrechnung', '💰', 'Abrechnung']];
-  if (isAdmin()) items.push(['einstellungen', '⚙️', 'Einstellungen']);
+  const items = [['', 'home', 'Übersicht'], ['anfragen', 'inbox', 'Anfragen'], ['fahrer', 'users', 'Fahrer'], ['abrechnung', 'wallet', 'Abrechnung']];
+  if (isAdmin()) items.push(['einstellungen', 'settings', 'Einstellungen']);
   const link = ([id, ico, label], mobile) => h('a', { href: '#/admin' + (id ? '/' + id : ''), class: (mobile ? 'nav ' : '') + (active === id ? 'on' : '') },
-    h('span', { 'aria-hidden': 'true' }, ico), label,
+    icon(ico, 19), label,
     id === 'anfragen' && openReq ? h('span', { class: 'badge' }, openReq) : null);
   return h('div', { class: 's-shell' },
     h('aside', { class: 's-side' },
       brand('', '#/admin'),
       h('nav', {}, items.map(i => link(i))),
       h('div', { class: 'who' }, h('b', {}, me.name || me.email), h('div', { class: 'small' }, me.role === 'admin' ? 'Admin' : 'Zentrale Dienste'),
-        h('button', { onclick: logout }, 'Abmelden'))),
+        h('button', { onclick: logout }, icon('logout', 15), ' Abmelden'))),
     h('div', { style: { minWidth: 0 } },
-      h('nav', { class: 'mobile-nav' }, brand('', '#/admin'), items.map(i => link(i, true)), h('a', { class: 'nav', href: 'javascript:void 0', onclick: logout }, '↩ Abmelden')),
+      h('nav', { class: 'mobile-nav' }, brand('', '#/admin'), items.map(i => link(i, true)), h('a', { class: 'nav', href: 'javascript:void 0', onclick: logout }, icon('logout', 18), 'Abmelden')),
       h('main', { class: 's-main' }, ...content)));
 }
 async function logout() { await sb.auth.signOut(); me = null; location.hash = '#/admin'; viewLogin(); }
@@ -127,7 +128,7 @@ async function viewDashboard() {
   fill(body, 
     h('div', { class: 's-head' },
       h('div', {}, h('div', { class: 'muted small' }, fmtFull(o.today)), h('h1', {}, `Grüezi ${(me.name || '').split(' ')[0]}`)),
-      h('button', { class: 'btn', onclick: () => newPeriodModal(periods) }, '＋ Neue Periode eröffnen')),
+      h('button', { class: 'btn', onclick: () => newPeriodModal(periods) }, icon('plus', 18), 'Neue Periode eröffnen')),
     h('div', { class: 'cards' },
       h('a', { class: 'card', href: '#/admin/anfragen', style: { textDecoration: 'none', color: 'inherit' } },
         h('div', { class: 'kicker' }, 'Offene Anfragen'), h('div', { class: 'stat', style: { color: o.open_requests ? 'var(--amber)' : 'var(--c1)' } }, o.open_requests),
@@ -221,9 +222,9 @@ function drawPeriod(body) {
   const gaps = openDays.filter(x => istCount(st.cells, x.date, drivers) < x.required).length;
 
   const next = {
-    entwurf: ['offen', '📣 Für Eintragungen öffnen', 'Die Fahrerinnen und Fahrer sehen die Umfrage ab sofort auf ihrer Startseite.'],
-    offen: ['planung', '🔒 Eintragen schliessen & planen', 'Danach können die Fahrer ihre Angaben nicht mehr selbst ändern.'],
-    planung: ['veroeffentlicht', '✅ Plan veröffentlichen', gaps ? `Achtung: ${gaps} Tage sind noch unterbesetzt. Trotzdem veröffentlichen?` : 'Alle Fahrer sehen danach den Plan und ihre Einsätze.'],
+    entwurf: ['offen', 'Für Eintragungen öffnen', 'Die Fahrerinnen und Fahrer sehen die Umfrage ab sofort auf ihrer Startseite.'],
+    offen: ['planung', 'Eintragen schliessen & planen', 'Danach können die Fahrer ihre Angaben nicht mehr selbst ändern.'],
+    planung: ['veroeffentlicht', 'Plan veröffentlichen', gaps ? `Achtung: ${gaps} Tage sind noch unterbesetzt. Trotzdem veröffentlichen?` : 'Alle Fahrer sehen danach den Plan und ihre Einsätze.'],
     veroeffentlicht: null,
   }[p.status];
   const back = { offen: 'entwurf', planung: 'offen', veroeffentlicht: 'planung' }[p.status];
@@ -246,7 +247,7 @@ function drawPeriod(body) {
     try {
       if (plan.length) await rpc('s_set_cells', { p_cells: plan });
       if (wish.length) await rpc('s_set_wishes', { p_period: p.id, p_items: wish });
-      saving.textContent = '✓ Gespeichert';
+      fill(saving, icon('check', 14), ' Gespeichert');
     } catch (e) { saving.textContent = ''; toast(errText(e), true); await loadPeriod(p.id); redraw(); }
   };
   function apply(dr, date, v, kind = st.mode) {
@@ -295,7 +296,7 @@ function drawPeriod(body) {
   }
 
   const doStatus = async (to, label, text) => {
-    if (!await confirmBox(label.replace(/^\S+\s/, ''), text, 'Ja, weiter')) return;
+    if (!await confirmBox(label, text, 'Ja, weiter')) return;
     await busy(null, () => rpc('s_set_status', { p_period: p.id, p_status: to }));
     toast(STATUS[to]);
     await loadPeriod(p.id); if (to === 'planung') st.mode = 'plan'; drawPeriod(body);
@@ -311,10 +312,10 @@ function drawPeriod(body) {
     h('div', { class: 'view-toggle' },
       [...months.keys()].map(mk => h('button', { class: st.month === mk ? 'on' : '', onclick: () => { st.month = mk; history.replaceState(null, '', `#/admin/periode/${p.id}/${mk}`); drawPeriod(body); } }, MONTHS[+mk.slice(5) - 1])),
       h('button', { class: st.month === 'alle' ? 'on' : '', onclick: () => { st.month = 'alle'; drawPeriod(body); } }, 'Alle')),
-    st.mode === 'plan' ? h('button', { class: 'btn light sm', onclick: () => autoPlan(p, days, drivers, body) }, '✨ Vorschlag erstellen') : null,
-    h('a', { class: 'btn light sm', href: `#/druck/${p.id}/${st.month === 'alle' ? '' : st.month}`, target: '_blank' }, '🖨 Drucken / PDF'),
-    h('button', { class: 'btn ghost sm', onclick: () => editPeriodModal(p, body) }, '✏️ Periode'),
-    live ? h('button', { class: 'btn ghost sm', onclick: () => logModal(p) }, '🕘 Änderungen') : null,
+    st.mode === 'plan' ? h('button', { class: 'btn light sm', onclick: () => autoPlan(p, days, drivers, body) }, icon('sparkles', 17), 'Vorschlag erstellen') : null,
+    h('a', { class: 'btn light sm', href: `#/druck/${p.id}/${st.month === 'alle' ? '' : st.month}`, target: '_blank' }, icon('printer', 17), 'Drucken / PDF'),
+    h('button', { class: 'btn ghost sm', onclick: () => editPeriodModal(p, body) }, icon('pencil', 16), 'Periode'),
+    live ? h('button', { class: 'btn ghost sm', onclick: () => logModal(p) }, icon('history', 16), 'Änderungen') : null,
     h('span', { class: 'grow' }), saving);
 
   fill(body, 
@@ -323,18 +324,18 @@ function drawPeriod(body) {
         h('div', { class: 'small muted' }, `${fmtDate(p.start_date)} – ${fmtDate(p.end_date)}` + (p.deadline ? ` · Eintragen bis ${fmtDate(p.deadline)}` : '') +
           (live ? ` · Version ${p.version} vom ${fmtStamp(p.changed_at || p.published_at)}` : ''))),
       h('div', { class: 'row' },
-        back ? h('button', { class: 'btn ghost sm', onclick: () => doStatus(back, '↩ Zurück zu «' + STATUS[back] + '»',
-          p.status === 'veroeffentlicht' ? 'Der Plan ist dann für die Fahrer nicht mehr sichtbar.' : null) }, '↩ Zurück') : null,
-        next ? h('button', { class: 'btn', onclick: () => doStatus(...next) }, next[1]) : null)),
-    h('div', { class: 'stepper' }, steps.map((s, i) => h('div', { class: 'st ' + (i < cur ? 'done' : i === cur ? 'now' : '') }, h('span', { class: 'num' }, i < cur ? '✓' : i + 1), STATUS[s]))),
-    live ? h('div', { class: 'banner live' }, '🟢 Dieser Plan ist veröffentlicht. Jede Änderung ist sofort für alle Fahrer sichtbar und wird protokolliert.') : null,
+        back ? h('button', { class: 'btn ghost sm', onclick: () => doStatus(back, 'Zurück zu «' + STATUS[back] + '»',
+          p.status === 'veroeffentlicht' ? 'Der Plan ist dann für die Fahrer nicht mehr sichtbar.' : null) }, icon('undo', 16), 'Zurück') : null,
+        next ? h('button', { class: 'btn' + (next[0] === 'veroeffentlicht' ? ' green' : ''), onclick: () => doStatus(...next) }, icon({ offen: 'megaphone', planung: 'lock', veroeffentlicht: 'send' }[next[0]], 18), next[1]) : null)),
+    h('div', { class: 'stepper' }, steps.map((s, i) => h('div', { class: 'st ' + (i < cur ? 'done' : i === cur ? 'now' : '') }, h('span', { class: 'num' }, i < cur ? icon('check', 13) : i + 1), STATUS[s]))),
+    live ? h('div', { class: 'banner live' }, icon('checkCircle', 17), ' Dieser Plan ist veröffentlicht. Jede Änderung ist sofort für alle Fahrer sichtbar und wird protokolliert.') : null,
     p.status === 'offen' ? h('div', { class: 'banner warn' },
-      `📣 Die Umfrage ist offen: ${submitted.length} von ${activeDrivers.length} haben eingetragen.`,
+      icon('megaphone', 17), ` Die Umfrage ist offen: ${submitted.length} von ${activeDrivers.length} haben eingetragen.`,
       missing.length ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Noch nicht eingetragen: ', missing.map(x => x.name).join(', ')) : null,
       h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Wer telefonisch meldet: unter «Verfügbarkeit» direkt in die Tabelle eintragen.')) : null,
     h('details', { class: 'banner info', open: window.innerWidth > 1300 && !sessionStorage.getItem('mzd_help_closed') ? true : null,
         ontoggle: e => { try { e.target.open ? sessionStorage.removeItem('mzd_help_closed') : sessionStorage.setItem('mzd_help_closed', '1'); } catch { } } },
-      h('summary', { style: { cursor: 'pointer', fontWeight: 700 } }, st.mode === 'wish' ? 'ℹ️ Verfügbarkeit bearbeiten – so geht’s' : 'ℹ️ Plan bearbeiten – so geht’s'),
+      h('summary', { style: { cursor: 'pointer', fontWeight: 700 } }, icon('info', 17), st.mode === 'wish' ? ' Verfügbarkeit bearbeiten – so geht’s' : ' Plan bearbeiten – so geht’s'),
       h('div', { style: { marginTop: '.4rem' } }, st.mode === 'wish'
         ? ['Hier stehen die Wünsche der Fahrer. Zelle antippen oder Tasten: ', h('b', {}, '1'), ' = kann · ', h('b', {}, 'E'), ' = Ersatz · ', h('b', {}, 'N'), ' = kann nicht · ', h('b', {}, '⌫'), ' = leer']
         : ['Hintergrundfarbe = Wunsch (grün kann, blau Ersatz, rot nicht). Zelle antippen oder Tasten: ', h('b', {}, '1'), ' Einsatz · ', h('b', {}, 'E'), ' Ersatz · ', h('b', {}, 'F'), ' abwesend · ', h('b', {}, 'K'), ' krank · ', h('b', {}, '⌫'), ' leer · Pfeiltasten zum Wechseln. Orange Rahmen = offene Anfrage. Klick auf «Besetzt» ändert die benötigte Anzahl.'])),
@@ -361,7 +362,7 @@ function cellPop(td, day, dr, apply) {
       h('div', { class: 'codes' }, ['S', 'WK', 'P', 'B', 'H'].map(v => h('button', { class: c.p === v ? 'on' : '', title: CODE_LABEL[v], onclick: () => pick(v) }, v))));
   } else {
     pop.append(h('div', { class: 'codes' },
-      [['kann', '✓ kann'], ['ersatz', 'Ersatz'], ['nicht', '✕ nicht'], ['', '– leer']].map(([v, l]) =>
+      [['kann', [icon('check', 15), ' kann']], ['ersatz', 'Ersatz'], ['nicht', [icon('x', 15), ' nicht']], ['', '– leer']].map(([v, l]) =>
         h('button', { class: (c.w || '') === v ? 'on' : '', onclick: () => pick(v) }, l))));
   }
   document.body.append(pop);
@@ -471,7 +472,7 @@ async function viewRequests() {
         h('div', {}, r.kind === 'abmelden' ? h('span', { class: 'pill red' }, 'kann nicht – ' + (reasonTxt[r.reason] || '')) : h('span', { class: 'pill green' }, 'kann zusätzlich fahren'),
           ' ', h('span', { class: 'small muted' }, `eingegangen ${fmtStamp(r.created_at)}`)),
         r.message ? h('p', { style: { margin: '.5rem 0 0' } }, '«' + r.message + '»') : null,
-        r.phone ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, '📞 ', h('a', { href: 'tel:' + r.phone.replace(/\s/g, '') }, r.phone)) : null,
+        r.phone ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, icon('phone', 14), ' ', h('a', { href: 'tel:' + r.phone.replace(/\s/g, '') }, r.phone)) : null,
         !isOpen ? h('div', { class: 'small muted', style: { marginTop: '.4rem' } }, `${r.status === 'angenommen' ? 'Bestätigt' : r.status === 'abgelehnt' ? 'Abgelehnt' : 'Zurückgezogen'}${r.handled_by ? ' von ' + r.handled_by : ''} ${fmtStamp(r.handled_at)}${r.answer ? ' · «' + r.answer + '»' : ''}`) : null),
       h('div', { style: { textAlign: 'right' } },
         h('div', { class: 'small muted' }, 'Besetzung'),
@@ -483,7 +484,7 @@ async function viewRequests() {
           x.phone ? h('a', { href: 'tel:' + x.phone.replace(/\s/g, ''), class: 'small' }, x.phone) : null,
           h('button', { class: 'btn light sm', onclick: async e => {
             await busy(e.target, () => rpc('s_set_cells', { p_cells: [{ d: x.id, t: r.date, p: '1' }] }));
-            toast(`${x.name} ist am ${fmtShort(r.date)} eingeteilt`); e.target.replaceWith(h('span', { class: 'pill green' }, 'eingeteilt ✓'));
+            toast(`${x.name} ist am ${fmtShort(r.date)} eingeteilt`); e.target.replaceWith(h('span', { class: 'pill green' }, icon('check', 12), ' eingeteilt'));
           } }, 'Einteilen')))) : h('p', { class: 'small muted', style: { margin: '.3rem 0 0' } }, 'Niemand hat für diesen Tag «kann» oder «Ersatz» angegeben.')) : null,
       isOpen ? h('div', { style: { gridColumn: '1 / -1' } }, h('div', { class: 'row' }, h('div', { class: 'grow' }, answer),
         h('button', { class: 'btn danger light', onclick: async e => { await busy(e.target, () => rpc('s_handle_request', { p_id: r.id, p_accept: false, p_answer: answer.value })); toast('Abgelehnt'); viewRequests(); } }, 'Ablehnen'),
@@ -495,7 +496,7 @@ async function viewRequests() {
   fill(body, 
     h('div', { class: 's-head' }, h('h1', {}, 'Anfragen')),
     h('p', { class: 'muted' }, 'Fahrerinnen und Fahrer melden hier, wenn sie an einem eingeteilten Tag nicht können oder zusätzlich fahren möchten. Erst mit deiner Bestätigung ändert sich der Plan.'),
-    open.length ? open.map(card) : h('div', { class: 'card empty' }, '🎉 Keine offenen Anfragen.'),
+    open.length ? open.map(card) : h('div', { class: 'card empty' }, icon('checkCircle', 28, 'big-ic'), h('div', {}, 'Keine offenen Anfragen.')),
     done.length ? [h('h2', { style: { marginTop: '1.5rem' } }, 'Erledigt (letzte 14 Tage)'), done.map(card)] : null);
 }
 
@@ -508,7 +509,7 @@ async function viewDrivers() {
   const tel = v => v ? h('a', { href: 'tel:' + v.replace(/\s/g, '') }, v) : '';
   fill(body, 
     h('div', { class: 's-head' }, h('h1', {}, 'Fahrerinnen & Fahrer'),
-      isAdmin() ? h('button', { class: 'btn', onclick: () => driverModal({ active: true, billable: true }) }, '＋ Neue Person') : null),
+      isAdmin() ? h('button', { class: 'btn', onclick: () => driverModal({ active: true, billable: true }) }, icon('userPlus', 18), 'Neue Person') : null),
     h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Im Plan'), h('th', {}, 'Name'), h('th', {}, 'Handy'), h('th', {}, 'Telefon'), h('th', {}, 'E-Mail'), h('th', {}, 'Zugang'), h('th', {}, ''))),
       h('tbody', {}, list.map(x => h('tr', { class: x.active ? '' : 'inactive' },
@@ -606,7 +607,7 @@ async function viewBilling(yearArg) {
     [year - 1, year, year + 1].map(y => h('option', { value: y, selected: y === year }, y)));
   draw();
   fill(body, 
-    h('div', { class: 's-head' }, h('h1', {}, 'Abrechnung'), h('div', { class: 'row' }, ySel, pairSel, h('button', { class: 'btn', onclick: exportXlsx }, '⬇ Excel'))),
+    h('div', { class: 's-head' }, h('h1', {}, 'Abrechnung'), h('div', { class: 'row' }, ySel, pairSel, h('button', { class: 'btn green', onclick: exportXlsx }, icon('sheet', 18), 'Excel'))),
     h('p', { class: 'muted small' }, `Gezählt werden alle Einsätze «1» im Plan · CHF ${rate} pro Fahrt · Bankverbindungen sind bewusst nicht im Online-Tool gespeichert.` +
       (b.published_until ? ` Veröffentlichte Pläne bis ${fmtDate(b.published_until)}.` : '')),
     tableBox,

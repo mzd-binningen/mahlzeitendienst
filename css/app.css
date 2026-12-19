@@ -65,6 +65,23 @@ p { margin: 0 0 .8em; }
 .grow { flex: 1; }
 .nowrap { white-space: nowrap; }
 
+/* ---------- Symbole ---------- */
+.ic { flex: none; display: inline-block; vertical-align: -0.2em; }
+.tabbar a .ico { display: flex; justify-content: center; height: 24px; align-items: center; }
+.seg button { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }
+.legend b .ic { vertical-align: middle; }
+.stepper .num .ic { vertical-align: middle; }
+.ok-ic { color: var(--green); }
+.big-ic { color: var(--green); width: 44px; height: 44px; margin-bottom: .4rem; }
+.banner .ic { color: currentColor; }
+details summary .ic { color: var(--blue); }
+.s-side nav a .ic { opacity: .9; }
+.s-side .who button .ic, .mobile-nav .ic { vertical-align: -0.22em; }
+.pin-pad button.fn .ic { vertical-align: middle; }
+.guide h3 .ic { color: var(--blue); }
+.step-ico .ic { width: 22px; height: 22px; }
+td.cell .code .ic { width: 14px; height: 14px; }
+
 /* ---------- Glas ---------- */
 .card, .tabbar, .grid-wrap, .tbl-wrap, .s-side, .mobile-nav, .modal, .pop, .name-tile, .wish-row, .dayplan, .pin-pad button, .view-toggle, .chip, .btn.light, .stepper .st {
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);

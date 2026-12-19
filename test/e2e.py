@@ -174,7 +174,7 @@ with sync_playwright() as p:
     page.wait_for_selector('table.tbl')
     shot(page, '42-billing')
     with page.expect_download() as dl:
-        page.click('text=⬇ Excel')
+        page.click('button:has-text("Excel")')
     print('xlsx', dl.value.suggested_filename)
     page.goto(BASE + '#/admin/einstellungen')
     page.wait_for_selector('text=Zugänge')

@@ -2,6 +2,7 @@
 // Übersichtlich: Wochen als Zwischenzeilen, Wochenenden zusammengefasst,
 // eigene Spalte hervorgehoben, Fadenkreuz beim Überfahren, Besetzung als Balken.
 import { h, d, WD, MONTHS, todayIso, weekNo, initials } from './ui.js';
+import { icon } from './icons.js';
 
 export const key = (date, driverId) => date + '|' + driverId;
 
@@ -66,7 +67,7 @@ export function planTable(opts) {
       if (requests.has(key(day.date, dr.id))) cl.push('req');
       const shown = mode === 'wish' ? null : c.p;
       const content = shown ? h('span', { class: 'code code-' + shown }, shown)
-        : (mode === 'wish' && c.w ? h('span', { class: 'code code-' + ({ kann: '1', ersatz: 'E', nicht: 'F' }[c.w]) }, { kann: '✓', ersatz: 'E', nicht: '✕' }[c.w]) : '');
+        : (mode === 'wish' && c.w ? h('span', { class: 'code code-' + ({ kann: '1', ersatz: 'E', nicht: 'F' }[c.w]) }, c.w === 'kann' ? icon('check', 14) : c.w === 'nicht' ? icon('x', 14) : 'E') : '');
       const td = h('td', { class: cl.join(' '), 'data-date': day.date, 'data-driver': dr.id, 'data-ci': i,
         title: `${dr.name} · ${WD[wd]} ${dt.getDate()}.${dt.getMonth() + 1}.` + (editable && c.w ? ` · Wunsch: ${c.w}` : '') + (editable && c.n ? ` · «${c.n}»` : '') }, content);
       if (editable && opts.onCell) {
