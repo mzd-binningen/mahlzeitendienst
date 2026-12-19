@@ -145,3 +145,13 @@ export function store(key, val) {
 export function fill(el, ...kids) {
   el.replaceChildren(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
 }
+
+// Logo: Spitex-Bogen in Blau/Grün + Schriftzug «Mahlzeitendienst Binningen»
+export function brand(size = '', href = null) {
+  const el = document.createElement(href ? 'a' : 'div');
+  el.className = 'brand' + (size ? ' ' + size : '');
+  if (href) el.href = href;
+  el.innerHTML = '<img class="mark" src="img/mark.svg" alt="">' +
+    '<span class="word"><b>Mahlzeitendienst</b><span>Binningen</span></span>';
+  return el;
+}

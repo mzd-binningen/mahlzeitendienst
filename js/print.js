@@ -1,5 +1,5 @@
 // Druckansicht (A4 quer) – ersetzt «Print to PDF» aus Excel
-import { h, mount, errText, fmtStamp, MONTHS, legend } from './ui.js';
+import { h, mount, errText, fmtStamp, MONTHS, legend, brand } from './ui.js';
 import { driver } from './api.js';
 import { staffPrintData } from './staff.js';
 import { planTable, key, monthsOf } from './plan-table.js';
@@ -37,9 +37,9 @@ export async function viewPrint(periodId, month) {
       const [y, m] = mk.split('-').map(Number);
       return h('section', { class: 'print-page' },
         h('div', { class: 'ph' },
-          h('div', {}, h('div', { class: 'small muted' }, 'Mahlzeitendienst Binningen · Spitex ABS'), h('h1', {}, `Einsatzplan ${MONTHS[m - 1]} ${y}`)),
+          h('div', { class: 'row', style: { gap: '14px', alignItems: 'flex-end' } }, brand(), h('h1', {}, `Einsatzplan ${MONTHS[m - 1]} ${y}`)),
           h('div', { class: 'small' }, version)),
-        planTable({ days: md, drivers: used, cells, print: true }),
+        planTable({ days: md, drivers: used, cells, print: true, compact: true }),
         legend(),
         h('div', { class: 'small muted', style: { marginTop: '4px' } }, 'Einsatz jeweils 11–13 Uhr · Fragen: Tim Wehrli 076 366 01 61 · Spitex 061 425 98 00'));
     })));

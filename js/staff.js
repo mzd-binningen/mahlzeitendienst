@@ -1,6 +1,6 @@
 // Bereich für Admin (Tim) und Zentrale Dienste (Spitex)
 import { h, fill, mount, toast, errText, modal, confirmBox, busy, d, iso, todayIso, addDays, fmtShort, fmtLong, fmtFull,
-  fmtDate, fmtStamp, WD, MONTHS, CODE_LABEL, WISH_LABEL, legend } from './ui.js';
+  fmtDate, fmtStamp, WD, MONTHS, CODE_LABEL, WISH_LABEL, legend, brand } from './ui.js';
 import { sb, rpc } from './api.js';
 import { planTable, key, istCount, monthsOf } from './plan-table.js';
 
@@ -58,7 +58,7 @@ function viewLogin(mode = 'login') {
     }).catch(() => {});
   };
   mount(h('div', { class: 'login-wrap' }, h('div', { class: 'card login-card' },
-    h('div', { class: 'brand', style: { marginBottom: '1rem' } }, h('img', { src: 'img/icon.svg', alt: '' }), 'Mahlzeitendienst Binningen'),
+    h('div', { style: { marginBottom: '1.2rem' } }, brand('lg')),
     h('h1', {}, mode === 'login' ? 'Zentrale Dienste & Admin' : mode === 'signup' ? 'Zugang einrichten' : 'Passwort vergessen'),
     mode === 'signup' ? h('p', { class: 'muted small' }, 'Nur für eingeladene Personen der Spitex. Bitte genau die Adresse verwenden, die Tim freigeschaltet hat.') : null,
     h('form', { onsubmit: submit },
@@ -98,17 +98,17 @@ export function passwordRecoveryModal() {
 function shell(active, ...content) {
   const items = [['', '🏠', 'Übersicht'], ['anfragen', '📨', 'Anfragen'], ['fahrer', '👥', 'Fahrer'], ['abrechnung', '💰', 'Abrechnung']];
   if (isAdmin()) items.push(['einstellungen', '⚙️', 'Einstellungen']);
-  const link = ([id, ico, label], mobile) => h('a', { href: '#/admin' + (id ? '/' + id : ''), class: active === id ? 'on' : null },
-    mobile ? null : h('span', { 'aria-hidden': 'true' }, ico), label,
+  const link = ([id, ico, label], mobile) => h('a', { href: '#/admin' + (id ? '/' + id : ''), class: (mobile ? 'nav ' : '') + (active === id ? 'on' : '') },
+    h('span', { 'aria-hidden': 'true' }, ico), label,
     id === 'anfragen' && openReq ? h('span', { class: 'badge' }, openReq) : null);
   return h('div', { class: 's-shell' },
     h('aside', { class: 's-side' },
-      h('div', { class: 'brand' }, h('img', { src: 'img/icon-white.svg', alt: '' }), 'MZD Einsatzplan'),
+      brand('', '#/admin'),
       h('nav', {}, items.map(i => link(i))),
-      h('div', { class: 'who' }, h('div', {}, me.name || me.email), h('div', { class: 'small' }, me.role === 'admin' ? 'Admin' : 'Zentrale Dienste'),
+      h('div', { class: 'who' }, h('b', {}, me.name || me.email), h('div', { class: 'small' }, me.role === 'admin' ? 'Admin' : 'Zentrale Dienste'),
         h('button', { onclick: logout }, 'Abmelden'))),
-    h('div', {},
-      h('nav', { class: 'mobile-nav' }, items.map(i => link(i, true)), h('a', { href: 'javascript:void 0', onclick: logout }, 'Abmelden')),
+    h('div', { style: { minWidth: 0 } },
+      h('nav', { class: 'mobile-nav' }, brand('', '#/admin'), items.map(i => link(i, true)), h('a', { class: 'nav', href: 'javascript:void 0', onclick: logout }, '↩ Abmelden')),
       h('main', { class: 's-main' }, ...content)));
 }
 async function logout() { await sb.auth.signOut(); me = null; location.hash = '#/admin'; viewLogin(); }
@@ -271,7 +271,7 @@ function drawPeriod(body) {
       let target = null;
       if (moves[e.key][0] === 0) target = tr.children[ci + moves[e.key][1]];
       else { let r = moves[e.key][0] > 0 ? tr.nextElementSibling : tr.previousElementSibling;
-        while (r && r.classList.contains('closed')) r = moves[e.key][0] > 0 ? r.nextElementSibling : r.previousElementSibling;
+        while (r && !r.classList.contains('day')) r = moves[e.key][0] > 0 ? r.nextElementSibling : r.previousElementSibling;
         target = r && r.children[ci]; }
       if (target && target.classList.contains('cell')) target.focus();
     }
@@ -332,9 +332,12 @@ function drawPeriod(body) {
       `📣 Die Umfrage ist offen: ${submitted.length} von ${activeDrivers.length} haben eingetragen.`,
       missing.length ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Noch nicht eingetragen: ', missing.map(x => x.name).join(', ')) : null,
       h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Wer telefonisch meldet: unter «Verfügbarkeit» direkt in die Tabelle eintragen.')) : null,
-    st.mode === 'wish'
-      ? h('div', { class: 'banner info' }, 'Verfügbarkeit (Wünsche der Fahrer). Klick auf eine Zelle oder Tasten: ', h('b', {}, '1'), ' = kann · ', h('b', {}, 'E'), ' = Ersatz · ', h('b', {}, 'N'), ' = kann nicht · ', h('b', {}, '⌫'), ' = leer')
-      : h('div', { class: 'banner info' }, 'Einsatzplan. Hintergrundfarbe = Wunsch (grün kann, blau Ersatz, rot nicht). Klick auf eine Zelle oder Tasten: ', h('b', {}, '1'), ' Einsatz · ', h('b', {}, 'E'), ' Ersatz · ', h('b', {}, 'F'), ' abwesend · ', h('b', {}, 'K'), ' krank · ', h('b', {}, '⌫'), ' leer · Pfeiltasten zum Wechseln. Orange Rahmen = offene Anfrage.'),
+    h('details', { class: 'banner info', open: window.innerWidth > 1300 && !sessionStorage.getItem('mzd_help_closed') ? true : null,
+        ontoggle: e => { try { e.target.open ? sessionStorage.removeItem('mzd_help_closed') : sessionStorage.setItem('mzd_help_closed', '1'); } catch { } } },
+      h('summary', { style: { cursor: 'pointer', fontWeight: 700 } }, st.mode === 'wish' ? 'ℹ️ Verfügbarkeit bearbeiten – so geht’s' : 'ℹ️ Plan bearbeiten – so geht’s'),
+      h('div', { style: { marginTop: '.4rem' } }, st.mode === 'wish'
+        ? ['Hier stehen die Wünsche der Fahrer. Zelle antippen oder Tasten: ', h('b', {}, '1'), ' = kann · ', h('b', {}, 'E'), ' = Ersatz · ', h('b', {}, 'N'), ' = kann nicht · ', h('b', {}, '⌫'), ' = leer']
+        : ['Hintergrundfarbe = Wunsch (grün kann, blau Ersatz, rot nicht). Zelle antippen oder Tasten: ', h('b', {}, '1'), ' Einsatz · ', h('b', {}, 'E'), ' Ersatz · ', h('b', {}, 'F'), ' abwesend · ', h('b', {}, 'K'), ' krank · ', h('b', {}, '⌫'), ' leer · Pfeiltasten zum Wechseln. Orange Rahmen = offene Anfrage. Klick auf «Besetzt» ändert die benötigte Anzahl.'])),
     toolbar, gridWrap,
     h('div', { style: { marginTop: '.6rem' } }, legend()));
   redraw();
