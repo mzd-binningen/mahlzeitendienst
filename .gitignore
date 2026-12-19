@@ -1,0 +1,6 @@
+# Personendaten – nie ins öffentliche Repository
+private/
+*.xlsx
+*.csv
+node_modules/
+.DS_Store

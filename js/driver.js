@@ -1,0 +1,418 @@
+// Ansichten für die freiwilligen Fahrerinnen und Fahrer
+import { h, fill, mount, toast, errText, modal, confirmBox, busy, d, iso, todayIso, addDays, fmtShort, fmtLong, fmtFull, fmtDate,
+  fmtDay, fmtStamp, relDay, weekNo, initials, WD, WD_LONG, MONTHS, legend, store } from './ui.js';
+import { rpc, driver } from './api.js';
+import { buildIcs, downloadIcs } from './ics.js';
+import { planTable, key, monthsOf } from './plan-table.js';
+
+const brand = () => h('div', { class: 'brand' }, h('img', { src: 'img/icon.svg', alt: '' }), 'Mahlzeitendienst Binningen');
+
+function shell(active, ...content) {
+  const tab = (href, ico, label, id) => h('a', { href, class: active === id ? 'on' : null }, h('span', { class: 'ico', 'aria-hidden': 'true' }, ico), label);
+  return h('div', {},
+    h('div', { class: 'd-shell' }, h('div', { class: 'd-top' }, brand()), ...content),
+    h('nav', { class: 'tabbar', 'aria-label': 'Navigation' },
+      tab('#/home', '🚗', 'Meine Einsätze', 'home'),
+      tab('#/plan', '📅', 'Einsatzplan', 'plan'),
+      tab('#/konto', '⚙️', 'Konto', 'konto')));
+}
+
+// ---------------- Anmeldung ----------------
+export async function viewNames() {
+  if (driver.token) { location.hash = '#/home'; return; }
+  const box = h('div', { class: 'names' }, h('p', { class: 'muted' }, 'Namen werden geladen …'));
+  mount(h('div', { class: 'd-shell' },
+    h('div', { class: 'd-top' }, brand()),
+    h('h1', { class: 'd-hello' }, 'Einsatzplan'),
+    h('p', { class: 'muted' }, 'Bitte tippe auf deinen Namen.'),
+    box,
+    h('p', { class: 'small muted', style: { marginTop: '2.5rem', textAlign: 'center' } },
+      h('a', { href: '#/admin' }, 'Zentrale Dienste & Admin'))));
+  try {
+    const names = await rpc('d_names');
+    fill(box, ...names.map(n => h('button', { class: 'name-tile', onclick: () => (location.hash = '#/pin/' + n.id) },
+      h('span', { class: 'avatar' }, initials(n.display_name)), n.display_name)));
+    store('mzd_names', JSON.stringify(names));
+  } catch (e) {
+    fill(box, h('div', { class: 'card alert' }, errText(e)));
+  }
+}
+
+export function viewPin(id) {
+  let names = []; try { names = JSON.parse(store('mzd_names') || '[]'); } catch { }
+  const who = names.find(n => n.id === id);
+  let pin = '';
+  const dots = h('div', { class: 'pin-dots', 'aria-hidden': 'true' });
+  const err = h('div', { class: 'pin-error', role: 'alert' });
+  const box = h('div', { class: 'pin-box' });
+  const draw = () => { fill(dots, ...[0, 1, 2, 3].map(i => h('span', { class: i < pin.length ? 'f' : '' }))); };
+  const submit = async () => {
+    try {
+      const s = await rpc('d_login', { p_driver: id, p_pin: pin });
+      driver.set(s);
+      location.hash = '#/home';
+    } catch (e) {
+      err.textContent = errText(e); pin = ''; draw();
+      box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+    }
+  };
+  const press = k => {
+    err.textContent = '';
+    if (k === '⌫') pin = pin.slice(0, -1);
+    else if (pin.length < 4) pin += k;
+    draw();
+    if (pin.length === 4) setTimeout(submit, 120);
+  };
+  const pad = h('div', { class: 'pin-pad' },
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(n => h('button', { onclick: () => press(n), 'aria-label': n }, n)),
+    h('button', { class: 'fn', onclick: () => (location.hash = '#/') }, 'Zurück'),
+    h('button', { onclick: () => press('0') }, '0'),
+    h('button', { class: 'fn', onclick: () => press('⌫'), 'aria-label': 'Löschen' }, '⌫'));
+  const hidden = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'one-time-code', style: { position: 'absolute', opacity: 0, width: '1px', height: '1px' },
+    oninput: e => { const v = e.target.value.replace(/\D/g, ''); e.target.value = ''; for (const c of v) press(c); } });
+  document.onkeydown = e => {
+    if (!location.hash.startsWith('#/pin/')) { document.onkeydown = null; return; }
+    if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫');
+  };
+  draw();
+  box.append(
+    h('div', { class: 'avatar', style: { width: '64px', height: '64px', margin: '1rem auto .6rem', fontSize: '1.3rem' } }, initials(who ? who.display_name : '?')),
+    h('h1', {}, who ? who.display_name : 'Anmelden'),
+    h('p', { class: 'muted' }, 'Bitte gib deinen 4-stelligen PIN ein.'),
+    dots, err, pad, hidden,
+    h('p', { class: 'small muted', style: { marginTop: '1.4rem' } }, 'PIN vergessen? Bitte bei Tim melden (076 366 01 61).'));
+  mount(h('div', { class: 'd-shell' }, h('div', { class: 'd-top' }, brand()), box));
+}
+
+// ---------------- Meine Einsätze ----------------
+let homeCache = null;
+export async function viewHome() {
+  if (!driver.token) { location.hash = '#/'; return; }
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Wird geladen …'));
+  mount(shell('home', h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`), body));
+  let data;
+  try { data = await driver.call('d_home'); homeCache = data; } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
+
+  const settings = unwrapSettings(data.settings);
+  const parts = [];
+
+  for (const p of data.open_periods) {
+    parts.push(h('div', { class: 'card ' + (p.submitted_at ? 'ok' : 'alert') },
+      h('div', { class: 'kicker' }, p.submitted_at ? 'Eingetragen' : 'Bitte eintragen'),
+      h('h2', {}, p.title),
+      h('p', {}, p.submitted_at
+        ? `Danke! Du hast am ${fmtDate(p.submitted_at)} eingetragen. Du kannst noch ändern${p.deadline ? ' bis ' + fmtDate(p.deadline) : ''}.`
+        : `Wann kannst du fahren? ${p.deadline ? 'Bitte bis ' + fmtLong(p.deadline) + ' eintragen.' : ''}`),
+      h('a', { class: 'btn' + (p.submitted_at ? ' light' : ''), href: '#/umfrage/' + p.id }, p.submitted_at ? 'Eintragungen ansehen' : 'Jetzt eintragen')));
+  }
+
+  const next = data.next;
+  if (next.length) {
+    const n = next[0];
+    const rel = relDay(n.date);
+    parts.push(h('div', { class: 'card hero' },
+      h('div', { class: 'kicker' }, 'Nächster Einsatz' + (rel ? ' · ' + rel : '')),
+      h('div', { class: 'big-date' }, fmtLong(n.date)),
+      h('div', {}, `${settings.event_start}–${settings.event_end} Uhr`),
+      n.others.length ? h('p', { class: 'muted', style: { marginTop: '.4rem' } }, 'Mit: ' + n.others.join(', ')) : null,
+      h('div', { class: 'row', style: { marginTop: '.8rem' } },
+        h('button', { class: 'btn on-dark', onclick: () => icsFor([n], settings) }, '📆 In den Kalender'),
+        hasOpenReq(data, n.date) ? h('span', { class: 'pill amber' }, 'Anfrage offen') :
+          h('button', { class: 'btn on-dark outline', onclick: () => askCancel(n.date) }, 'Ich kann nicht'))));
+  } else {
+    parts.push(h('div', { class: 'card' }, h('h2', {}, 'Keine Einsätze geplant'),
+      h('p', { class: 'muted' }, 'Sobald ein neuer Plan veröffentlicht ist, siehst du hier deine Einsätze.')));
+  }
+
+  if (next.length > 1) {
+    parts.push(h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('h2', {}, 'Weitere Einsätze'), h('span', { class: 'pill green' }, `${next.length - 1} weitere`)),
+      h('ul', { class: 'list' }, next.slice(1).map(n => h('li', {},
+        h('div', { class: 'grow' }, h('b', {}, fmtLong(n.date)),
+          n.others.length ? h('div', { class: 'small muted' }, 'Mit ' + n.others.join(', ')) : null),
+        hasOpenReq(data, n.date) ? h('span', { class: 'pill amber' }, 'Anfrage offen') :
+          h('button', { class: 'btn ghost sm', onclick: () => askCancel(n.date), 'aria-label': 'Abmelden für ' + fmtLong(n.date) }, 'Kann nicht')))),
+      h('button', { class: 'btn light block', style: { marginTop: '.8rem' }, onclick: () => icsFor(next, settings) }, '📆 Alle Einsätze in den Kalender')));
+  }
+
+  if (data.ersatz.length) {
+    parts.push(h('div', { class: 'card' },
+      h('h2', {}, 'Als Ersatz eingeteilt'),
+      h('p', { class: 'small muted' }, 'An diesen Tagen meldet sich das Büro, falls es dich braucht.'),
+      h('div', { class: 'chips' }, data.ersatz.map(x => h('span', { class: 'pill blue' }, fmtShort(x))))));
+  }
+
+  if (data.requests.length) {
+    const st = { offen: ['amber', 'offen'], angenommen: ['green', 'bestätigt'], abgelehnt: ['red', 'abgelehnt'], zurueckgezogen: ['', 'zurückgezogen'] };
+    parts.push(h('div', { class: 'card' }, h('h2', {}, 'Meine Anfragen'),
+      h('ul', { class: 'list' }, data.requests.map(r => h('li', {},
+        h('div', { class: 'grow' },
+          h('div', {}, h('b', {}, fmtShort(r.date)), ' · ', r.kind === 'abmelden' ? 'Ich kann nicht' : 'Ich kann zusätzlich fahren'),
+          r.answer ? h('div', { class: 'small muted' }, 'Antwort: ' + r.answer) : null),
+        h('span', { class: 'pill ' + st[r.status][0] }, st[r.status][1]),
+        r.status === 'offen' ? h('button', { class: 'btn ghost sm', onclick: async e => {
+          if (!await confirmBox('Anfrage zurückziehen?', null, 'Zurückziehen')) return;
+          await busy(e.target, () => driver.call('d_cancel_request', { p_id: r.id })); viewHome();
+        } }, 'Zurückziehen') : null)))));
+  }
+
+  parts.push(h('p', { class: 'small muted', style: { textAlign: 'center' } },
+    `Du bist dieses Jahr schon ${data.year_count}-mal gefahren. Herzlichen Dank!`));
+  fill(body, ...parts);
+}
+
+function unwrapSettings(s) {
+  const out = { event_start: '11:00', event_end: '13:00', event_location: 'Mahlzeitendienst Binningen' };
+  for (const k of Object.keys(s || {})) if (s[k] !== null && s[k] !== undefined) out[k] = s[k];
+  return out;
+}
+function hasOpenReq(data, date) { return data.requests.some(r => r.date === date && r.status === 'offen'); }
+
+function icsFor(list, settings) {
+  const ics = buildIcs(list.map(n => ({ date: n.date, others: n.others, driverId: driver.id })), settings);
+  downloadIcs(list.length === 1 ? `MZD-Einsatz-${list[0].date}.ics` : 'MZD-Einsaetze.ics', ics);
+  toast(list.length === 1 ? 'Kalendereintrag wird geöffnet' : `${list.length} Kalendereinträge werden geöffnet`);
+}
+
+function askCancel(date) { requestModal(date, 'abmelden'); }
+
+export function requestModal(date, kind, after) {
+  let reason = 'abwesend';
+  const msg = h('textarea', { placeholder: kind === 'abmelden' ? 'z. B. Arzttermin, oder: Ich habe mit Erich getauscht' : 'z. B. Ich könnte auch am Vormittag helfen' });
+  const reasons = h('div', { class: 'chips' }, [['abwesend', 'Abwesend / Termin'], ['krank', 'Krank'], ['anderes', 'Anderes']].map(([v, l]) =>
+    h('button', { class: 'chip' + (v === reason ? ' on' : ''), onclick: e => {
+      reason = v; reasons.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); e.target.classList.add('on');
+    } }, l)));
+  const m = modal([
+    h('h2', {}, kind === 'abmelden' ? 'Ich kann nicht fahren' : 'Ich kann zusätzlich fahren'),
+    h('p', {}, h('b', {}, fmtFull(date))),
+    h('p', { class: 'muted small' }, kind === 'abmelden'
+      ? 'Deine Anfrage geht an Tim und die Zentralen Dienste. Bis sie bestätigt ist, bleibst du eingeteilt. Bei kurzfristigen Ausfällen bitte zusätzlich anrufen: 061 425 98 00.'
+      : 'Deine Anfrage geht an Tim und die Zentralen Dienste. Du wirst eingeteilt, sobald sie bestätigt ist.'),
+    kind === 'abmelden' ? h('div', { class: 'field' }, h('label', {}, 'Grund'), reasons) : null,
+    h('div', { class: 'field' }, h('label', {}, 'Nachricht (freiwillig)'), msg),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn light', onclick: () => m.close() }, 'Abbrechen'),
+      h('button', { class: 'btn primary', onclick: async e => {
+        await busy(e.target, () => driver.call('d_request', { p_date: date, p_kind: kind, p_reason: kind === 'abmelden' ? reason : null, p_message: msg.value }));
+        m.close(); toast('Anfrage gesendet'); (after || viewHome)();
+      } }, 'Anfrage senden')),
+  ]);
+}
+
+// ---------------- Einsatzplan (alle) ----------------
+let planState = { month: null, view: null };
+export async function viewPlan() {
+  if (!driver.token) { location.hash = '#/'; return; }
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Wird geladen …'));
+  mount(shell('plan', body));
+  let data;
+  try { data = await driver.call('d_plans'); } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
+  if (!data.periods.length) { fill(body, h('h1', {}, 'Einsatzplan'), h('div', { class: 'card' }, 'Es ist noch kein Plan veröffentlicht.')); return; }
+
+  const cells = new Map();
+  for (const [date, drv, p] of data.cells) cells.set(key(date, drv), { p });
+  const changed = new Set(data.changed.map(([date, drv]) => key(date, drv)));
+  const months = monthsOf(data.days);
+  const monthKeys = [...months.keys()];
+  const todayM = todayIso().slice(0, 7);
+  if (!planState.month || !months.has(planState.month)) planState.month = months.has(todayM) ? todayM : monthKeys[monthKeys.length - 1];
+  if (!planState.view) planState.view = window.innerWidth > 900 ? 'table' : 'list';
+
+  const draw = () => {
+    const mk = planState.month;
+    const days = months.get(mk);
+    const period = data.periods.find(p => p.id === days[0].period_id);
+    // nur Fahrer, die in diesem Monat vorkommen oder aktiv sind
+    const drivers = data.drivers.filter(dr => days.some(dy => cells.has(key(dy.date, dr.id))));
+    const idx = monthKeys.indexOf(mk);
+    const [y, m] = mk.split('-').map(Number);
+    const nav = h('div', { class: 'month-nav' },
+      h('button', { class: 'btn light', disabled: idx <= 0, onclick: () => { planState.month = monthKeys[idx - 1]; draw(); }, 'aria-label': 'Vorheriger Monat' }, '‹'),
+      h('h2', {}, `${MONTHS[m - 1]} ${y}`),
+      h('button', { class: 'btn light', disabled: idx >= monthKeys.length - 1, onclick: () => { planState.month = monthKeys[idx + 1]; draw(); }, 'aria-label': 'Nächster Monat' }, '›'));
+    const tools = h('div', { class: 'row between', style: { marginBottom: '.8rem' } },
+      h('span', { class: 'small muted' }, `Version vom ${fmtStamp(period.changed_at)}`),
+      h('div', { class: 'row' },
+        h('div', { class: 'view-toggle' },
+          h('button', { class: planState.view === 'list' ? 'on' : '', onclick: () => { planState.view = 'list'; draw(); } }, 'Liste'),
+          h('button', { class: planState.view === 'table' ? 'on' : '', onclick: () => { planState.view = 'table'; draw(); } }, 'Tabelle')),
+        h('a', { class: 'btn ghost sm', href: `#/druck/${period.id}/${mk}`, target: '_blank' }, '🖨 Drucken')));
+    let content;
+    if (planState.view === 'table') {
+      content = h('div', {}, h('div', { class: 'grid-wrap' }, planTable({ days, drivers, cells, meId: data.me, changed })),
+        h('div', { style: { marginTop: '.6rem' } }, legend()));
+    } else {
+      const today = todayIso();
+      content = h('div', {}, days.filter(dy => !(dy.closed && d(dy.date).getDay() % 6 === 0 && dy.note === 'Wochenende')).map(dy => {
+        if (dy.closed) return h('div', { class: 'dayplan closed' }, `${fmtShort(dy.date)} – ${dy.note || 'kein Dienst'}`);
+        const ones = data.drivers.filter(dr => (cells.get(key(dy.date, dr.id)) || {}).p === '1');
+        const es = data.drivers.filter(dr => (cells.get(key(dy.date, dr.id)) || {}).p === 'E');
+        const mine = (cells.get(key(dy.date, data.me)) || {}).p;
+        const ok = ones.length >= dy.required;
+        const past = dy.date < today;
+        return h('div', { class: 'dayplan' + (mine === '1' ? ' me' : '') + (past ? ' past' : '') },
+          h('div', { class: 'top' },
+            h('b', {}, fmtLong(dy.date)),
+            h('span', { class: ok ? 'count-ok' : 'count-low' }, ok ? `${ones.length}/${dy.required}` : `fehlt ${dy.required - ones.length}`)),
+          h('div', { class: 'names-line' },
+            ones.map(dr => h('span', { class: 'nm' + (dr.id === data.me ? ' me' : '') }, dr.name, changed.has(key(dy.date, dr.id)) ? h('span', { class: 'dot', title: 'kürzlich geändert' }) : null)),
+            es.map(dr => h('span', { class: 'nm e' + (dr.id === data.me ? ' me' : '') }, 'Ersatz: ' + dr.name))),
+          !past && mine !== '1' && !ok ? h('button', { class: 'btn ghost sm', style: { marginTop: '.3rem' },
+            onclick: () => requestModal(dy.date, 'zusatz', viewPlan) }, '＋ Ich kann an diesem Tag fahren') : null);
+      }), h('p', { class: 'small muted' }, h('span', { class: 'changed-dot' }), ' = in den letzten Tagen geändert'));
+    }
+    fill(body, h('h1', {}, 'Einsatzplan'), nav, tools, content);
+  };
+  draw();
+}
+
+// ---------------- Umfrage ----------------
+export async function viewForm(periodId) {
+  if (!driver.token) { location.hash = '#/'; return; }
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Wird geladen …'));
+  mount(shell('home', body));
+  let data;
+  try { data = await driver.call('d_form', { p_period: periodId }); } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
+  const p = data.period;
+  const editable = p.status === 'offen';
+  const wishes = new Map(data.days.filter(x => !x.closed).map(x => [x.date, x.wish || null]));
+  let dirty = false;
+  const counter = h('div', { class: 'counter' });
+  const saveBtn = h('button', { class: 'btn grow' }, data.submitted_at ? 'Änderungen speichern' : 'Speichern & abgeben');
+
+  const updateCounter = () => {
+    const c = { kann: 0, ersatz: 0, nicht: 0, leer: 0 };
+    for (const v of wishes.values()) c[v || 'leer']++;
+    counter.innerHTML = `<b>${c.kann}</b>× Fahren · <b>${c.ersatz}</b>× Ersatz · <b>${c.nicht}</b>× Nein` + (c.leer ? ` · <span style="color:var(--warn)"><b>${c.leer}</b> offen</span>` : '');
+  };
+  const rows = new Map();
+  const setWish = (date, v, fromTool = false) => {
+    if (!editable) return;
+    wishes.set(date, v); dirty = true;
+    const r = rows.get(date);
+    if (r) r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    if (!fromTool) updateCounter();
+  };
+
+  const list = h('div');
+  let lastWeek = null;
+  for (const day of data.days) {
+    const wd = d(day.date).getDay();
+    if (wd === 0 || wd === 6) continue;
+    const wk = weekNo(day.date);
+    if (wk !== lastWeek) {
+      const mon = addDays(day.date, 1 - (wd || 7)), fri = addDays(mon, 4);
+      list.append(h('div', { class: 'week-head' }, `Woche vom ${fmtDay(mon)} bis ${fmtDay(fri)}`)); lastWeek = wk;
+    }
+    if (day.closed) { list.append(h('div', { class: 'wish-row closed' }, h('div', { class: 'day' }, fmtShort(day.date)), day.note || 'kein Dienst')); continue; }
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': fmtLong(day.date) },
+      [['kann', '✓ Fahren'], ['ersatz', 'Ersatz'], ['nicht', '✕ Nein']].map(([v, l]) =>
+        h('button', { 'data-v': v, class: wishes.get(day.date) === v ? 'on' : '', disabled: !editable, 'aria-pressed': wishes.get(day.date) === v ? 'true' : 'false',
+          onclick: () => setWish(day.date, wishes.get(day.date) === v ? null : v) }, l)));
+    const row = h('div', { class: 'wish-row' },
+      h('div', { class: 'day' }, h('b', {}, WD[wd] + ' ' + d(day.date).getDate() + '.'), h('span', {}, MONTHS[d(day.date).getMonth()])), seg);
+    rows.set(day.date, row);
+    list.append(row);
+  }
+
+  // Schnell ausfüllen
+  const wdSel = new Set();
+  const wdChips = h('div', { class: 'chips' }, [1, 2, 3, 4, 5].map(i => h('button', { class: 'chip', onclick: e => {
+    wdSel.has(i) ? wdSel.delete(i) : wdSel.add(i); e.target.classList.toggle('on');
+  } }, WD_LONG[i])));
+  const from = h('input', { type: 'date', min: p.start_date, max: p.end_date });
+  const to = h('input', { type: 'date', min: p.start_date, max: p.end_date });
+  const tools = editable ? h('details', { class: 'card tools' },
+    h('summary', {}, '⚡ Schnell ausfüllen'),
+    h('div', { class: 'field' }, h('label', {}, 'An diesen Wochentagen kann ich fahren:'), wdChips),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn sm', onclick: () => {
+        if (!wdSel.size) return toast('Bitte zuerst Wochentage antippen', true);
+        for (const dt of wishes.keys()) setWish(dt, wdSel.has(d(dt).getDay()) ? 'kann' : 'nicht', true);
+        updateCounter(); toast('Übernommen – du kannst einzelne Tage noch anpassen');
+      } }, 'Übernehmen'),
+      h('span', { class: 'small muted' }, 'Alle anderen Tage werden auf «Nein» gesetzt.')),
+    h('hr', { style: { border: 0, borderTop: '1px solid var(--line)', margin: '1rem 0' } }),
+    h('div', { class: 'field' }, h('label', {}, 'Ferien / abwesend von – bis:'), h('div', { class: 'row' }, from, to)),
+    h('button', { class: 'btn sm', onclick: () => {
+      if (!from.value) return toast('Bitte Datum wählen', true);
+      const t = to.value || from.value; let n = 0;
+      for (const dt of wishes.keys()) if (dt >= from.value && dt <= t) { setWish(dt, 'nicht', true); n++; }
+      updateCounter(); toast(`${n} Tage auf «Nein» gesetzt`);
+    } }, 'Als abwesend eintragen'),
+    h('hr', { style: { border: 0, borderTop: '1px solid var(--line)', margin: '1rem 0' } }),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn light sm', onclick: () => { for (const dt of wishes.keys()) if (!wishes.get(dt)) setWish(dt, 'ersatz', true); updateCounter(); } }, 'Offene Tage → Ersatz'),
+      h('button', { class: 'btn light sm', onclick: () => { for (const dt of wishes.keys()) if (!wishes.get(dt)) setWish(dt, 'nicht', true); updateCounter(); } }, 'Offene Tage → Nein'))) : null;
+
+  saveBtn.onclick = async () => {
+    const empty = [...wishes.values()].filter(v => !v).length;
+    if (empty && !await confirmBox('Noch nicht alle Tage ausgefüllt', `${empty} Tage sind noch offen. Trotzdem speichern? Offene Tage gelten als «keine Angabe».`, 'Trotzdem speichern')) return;
+    await busy(saveBtn, () => driver.call('d_save_form', { p_period: p.id, p_items: [...wishes].map(([date, wish]) => ({ date, wish })) }));
+    dirty = false;
+    toast('Gespeichert – herzlichen Dank!');
+    location.hash = '#/home';
+  };
+  window.onbeforeunload = () => (dirty ? true : undefined);
+  window.addEventListener('hashchange', () => { window.onbeforeunload = null; }, { once: true });
+
+  updateCounter();
+  fill(body, 
+    h('a', { href: '#/home', class: 'btn ghost sm', style: { marginLeft: '-.6rem' } }, '‹ Zurück'),
+    h('h1', {}, p.title),
+    h('p', {}, editable
+      ? `Bitte trage für jeden Tag ein, ob du fahren kannst.${p.deadline ? ' Eintragen bis ' + fmtLong(p.deadline) + '.' : ''}`
+      : 'Die Umfrage ist geschlossen. Hier siehst du, was du eingetragen hast.'),
+    p.note ? h('div', { class: 'banner info' }, p.note) : null,
+    h('div', { class: 'card' }, h('div', { class: 'legend' },
+      h('span', {}, h('b', { class: 'code-1' }, '✓'), 'Fahren – ich kann gerne fahren'),
+      h('span', {}, h('b', { class: 'code-E' }, 'E'), 'Ersatz – nur wenn es mich braucht'),
+      h('span', {}, h('b', { class: 'code-F' }, '✕'), 'Nein – ich kann nicht (Ferien, Termin)')),
+      h('p', { class: 'small muted', style: { margin: '.6rem 0 0' } }, 'Ein Einsatz dauert jeweils von 11 bis 13 Uhr. Ob du wirklich eingeteilt wirst, siehst du, sobald der Plan veröffentlicht ist.')),
+    tools, list,
+    editable ? h('div', { class: 'sticky-save' }, h('div', { class: 'inner' }, counter, saveBtn)) : null,
+    h('div', { style: { height: '4rem' } }));
+}
+
+// ---------------- Konto ----------------
+export function viewKonto() {
+  if (!driver.token) { location.hash = '#/'; return; }
+  const oldPin = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'current-password' });
+  const newPin = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'new-password' });
+  const newPin2 = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'new-password' });
+  mount(shell('konto',
+    h('h1', { class: 'd-hello' }, driver.name),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Kalender'),
+      h('p', { class: 'muted' }, 'Lade alle deine geplanten Einsätze als Kalendereinträge herunter (jeweils 11–13 Uhr mit Erinnerung eine Stunde vorher). Nach Planänderungen einfach nochmals laden: bestehende Einträge werden ersetzt.'),
+      h('button', { class: 'btn', onclick: async e => {
+        const data = homeCache || await busy(e.target, () => driver.call('d_home'));
+        if (!data.next.length) return toast('Zurzeit sind keine Einsätze geplant');
+        icsFor(data.next, unwrapSettings(data.settings));
+      } }, '📆 Meine Einsätze in den Kalender')),
+    h('div', { class: 'card' },
+      h('h2', {}, 'PIN ändern'),
+      h('div', { class: 'field' }, h('label', {}, 'Bisheriger PIN'), oldPin),
+      h('div', { class: 'field' }, h('label', {}, 'Neuer PIN (4 Ziffern)'), newPin),
+      h('div', { class: 'field' }, h('label', {}, 'Neuer PIN wiederholen'), newPin2),
+      h('button', { class: 'btn', onclick: async e => {
+        if (newPin.value !== newPin2.value) return toast('Die neuen PINs stimmen nicht überein', true);
+        await busy(e.target, () => driver.call('d_change_pin', { p_old: oldPin.value, p_new: newPin.value }));
+        oldPin.value = newPin.value = newPin2.value = '';
+        toast('PIN geändert');
+      } }, 'PIN speichern')),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Tipp'),
+      h('p', { class: 'muted' }, 'Auf dem Handy kannst du den Einsatzplan auf den Home-Bildschirm legen: im Browser auf «Teilen» bzw. «⋮» tippen und «Zum Home-Bildschirm» wählen.')),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Fragen?'),
+      h('p', {}, 'Tim Wehrli, Mahlzeitendienst', h('br'), h('a', { href: 'tel:+41763660161' }, '076 366 01 61'), ' · ',
+        h('a', { href: 'mailto:mzdplus@spitex-abs.ch' }, 'mzdplus@spitex-abs.ch')),
+      h('p', {}, 'Spitex ABS, Zentrale Dienste', h('br'), h('a', { href: 'tel:+41614259800' }, '061 425 98 00'))),
+    h('button', { class: 'btn danger light block', onclick: async () => {
+      if (!await confirmBox('Abmelden?', 'Beim nächsten Mal brauchst du wieder deinen PIN.', 'Abmelden')) return;
+      try { await driver.call('d_logout'); } catch { }
+      driver.clear(); location.hash = '#/';
+    } }, 'Abmelden')));
+}
