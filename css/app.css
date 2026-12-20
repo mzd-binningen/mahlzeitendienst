@@ -106,7 +106,7 @@ td.cell .code .ic { width: 14px; height: 14px; }
 .tabbar {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 20;
   background: var(--glass-strong); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
-  display: flex; gap: .2rem; padding: .35rem; border-radius: 999px; width: min(92vw, 460px);
+  display: flex; gap: .15rem; padding: .35rem; border-radius: 999px; width: min(95vw, 540px);
 }
 .tabbar a {
   flex: 1; text-align: center; text-decoration: none; color: var(--muted); padding: .45rem .3rem .5rem;
@@ -423,6 +423,55 @@ textarea { min-height: 90px; resize: vertical; }
 .req-card .ersatz-list { grid-column: 1 / -1; background: rgba(255, 255, 255, .55); border-radius: 14px; padding: .6rem .85rem; }
 .req-card .ersatz-list li { padding: .4rem 0; display: flex; gap: .6rem; align-items: center; }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
+
+
+/* ---------- Startseite: Hinweise, Änderungen, offene Tage ---------- */
+.tabbar a .ico { position: relative; }
+.tab-badge { position: absolute; top: -4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e8590c; color: #fff; font-size: .66rem; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #fff; }
+.tabbar a.on .tab-badge { box-shadow: 0 0 0 2px var(--blue); }
+.tabbar a { font-size: .74rem; }
+.msg-alert { display: flex; gap: .8rem; align-items: center; text-decoration: none; color: inherit; border: 1.5px solid rgba(232, 89, 12, .35); background: linear-gradient(135deg, rgba(255, 237, 222, .9), rgba(255, 255, 255, .7)); }
+.msg-ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #e8590c, #f08c00); flex: none; }
+.changes-new { border: 1.5px solid rgba(240, 140, 0, .4); }
+.chg-ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.chg-ic.add { background: var(--c1-bg); color: var(--c1); }
+.chg-ic.del { background: var(--cF-bg); color: var(--cF); }
+.chg-ic.info { background: var(--cE-bg); color: var(--cE); }
+.open-days { border: 1.5px solid rgba(192, 53, 43, .25); }
+
+/* ---------- Nachrichten ---------- */
+.chat-list { display: flex; flex-direction: column; gap: .45rem; padding: .3rem 0 1rem; }
+.chat-day { align-self: center; font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: .7rem 0 .2rem; background: rgba(255, 255, 255, .6); padding: .15rem .7rem; border-radius: 999px; }
+.bubble { max-width: min(80%, 560px); padding: .55rem .85rem .4rem; border-radius: 18px; box-shadow: var(--shadow-sm); position: relative; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.theirs { align-self: flex-start; background: rgba(255, 255, 255, .88); border: 1px solid var(--glass-border); border-bottom-left-radius: 6px; }
+.bubble.mine { align-self: flex-end; background: linear-gradient(135deg, var(--blue), var(--blue-2)); color: #fff; border-bottom-right-radius: 6px; }
+.bubble.all { background: linear-gradient(135deg, rgba(221, 242, 229, .95), rgba(255, 255, 255, .9)); color: var(--ink); border: 1px solid rgba(0, 132, 62, .3); }
+.bubble.all.mine { align-self: flex-end; }
+.b-author { font-size: .72rem; font-weight: 750; color: var(--blue); margin-bottom: .15rem; }
+.bubble.all .b-author { color: var(--green); }
+.b-body { font-size: .95rem; line-height: 1.4; }
+.b-time { font-size: .66rem; opacity: .65; text-align: right; margin-top: .15rem; }
+.chat-input { position: sticky; bottom: calc(90px + env(safe-area-inset-bottom)); display: flex; gap: .5rem; align-items: flex-end; background: var(--glass-strong); border: 1px solid var(--glass-border); border-radius: 20px; padding: .5rem; box-shadow: var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.chat-input textarea { min-height: 46px; max-height: 180px; border-radius: 14px; resize: vertical; }
+.chat-input .btn { flex: none; }
+.msg-layout { display: grid; grid-template-columns: 320px 1fr; gap: 1rem; align-items: start; }
+.msg-layout.single { grid-template-columns: 1fr; }
+.thread-list { padding: .4rem; max-height: calc(100vh - 150px); overflow: auto; }
+.thread { display: flex; gap: .7rem; align-items: center; padding: .6rem .65rem; border-radius: 14px; text-decoration: none; color: inherit; }
+.thread:hover { background: rgba(21, 79, 144, .06); }
+.thread.on { background: linear-gradient(135deg, rgba(21, 79, 144, .12), rgba(0, 132, 62, .08)); }
+.thread.inactive { opacity: .55; }
+.thread .avatar { width: 40px; height: 40px; font-size: .8rem; }
+.thread .avatar.all { background: linear-gradient(135deg, var(--green), var(--green-2)); }
+.thread .grow { min-width: 0; }
+.t-last { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread .badge { background: #e8590c; color: #fff; border-radius: 999px; padding: 0 .5rem; font-size: .74rem; font-weight: 800; flex: none; }
+.thread-pane { display: flex; flex-direction: column; min-height: 60vh; max-height: calc(100vh - 150px); padding-bottom: .8rem; }
+.thread-pane .chat-list { flex: 1; overflow: auto; padding: .3rem .2rem 1rem; }
+.thread-pane .chat-input { position: static; box-shadow: none; }
+.thread-head { border-bottom: 1px solid var(--line); padding-bottom: .5rem; margin-bottom: .3rem; }
+.thread-head h2 { margin: 0; }
+.thread-head p { margin: .2rem 0 0; }
 
 /* ---------- Anleitung «Als App speichern» ---------- */
 .steps { list-style: none; padding: 0; margin: .4rem 0 0; counter-reset: s; }

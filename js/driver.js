@@ -10,14 +10,18 @@ import { icon } from './icons.js';
 
 function shell(active, ...content) {
   const wide = content[0] === 'wide'; if (wide) content = content.slice(1);
-  const tab = (href, ico, label, id) => h('a', { href, class: active === id ? 'on' : null }, h('span', { class: 'ico', 'aria-hidden': 'true' }, ico), label);
+  const tab = (href, ico, label, id, badge) => h('a', { href, class: active === id ? 'on' : null }, h('span', { class: 'ico', 'aria-hidden': 'true' }, ico,
+    badge ? h('span', { class: 'tab-badge' }, badge) : null), label);
   return h('div', {},
     h('div', { class: 'd-shell' + (wide ? ' wide' : '') }, h('div', { class: 'd-top' }, brand('', '#/home')), ...content),
     h('nav', { class: 'tabbar', 'aria-label': 'Navigation' },
       tab('#/home', icon('car', 22), 'Meine Einsätze', 'home'),
       tab('#/plan', icon('calendar', 22), 'Einsatzplan', 'plan'),
+      tab('#/nachrichten', icon('chat', 22), 'Nachrichten', 'chat', unreadMsg || null),
       tab('#/konto', icon('settings', 22), 'Konto', 'konto')));
 }
+
+let unreadMsg = 0;
 
 // ---------------- Anmeldung ----------------
 export async function viewNames() {
@@ -95,8 +99,10 @@ export async function viewHome() {
   if (!driver.token) { location.hash = '#/'; return; }
   const body = h('div', {}, h('p', { class: 'muted' }, 'Wird geladen …'));
   mount(shell('home', h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`), body));
-  let data;
-  try { data = await driver.call('d_home'); homeCache = data; } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
+  let data, extra;
+  try { [data, extra] = await Promise.all([driver.call('d_home'), driver.call('d_home_extra')]); homeCache = data; }
+  catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
+  if (unreadMsg !== extra.unread) { unreadMsg = extra.unread; mount(shell('home', h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`), body)); }
 
   const settings = unwrapSettings(data.settings);
   const parts = [], side = [];
@@ -128,6 +134,44 @@ export async function viewHome() {
   } else {
     parts.push(h('div', { class: 'card' }, h('h2', {}, 'Keine Einsätze geplant'),
       h('p', { class: 'muted' }, 'Sobald ein neuer Plan veröffentlicht ist, siehst du hier deine Einsätze.')));
+  }
+
+  if (extra.unread) {
+    parts.unshift(h('a', { class: 'card msg-alert', href: '#/nachrichten' },
+      h('span', { class: 'msg-ic' }, icon('chat', 22)),
+      h('div', { class: 'grow' }, h('b', {}, extra.unread === 1 ? '1 neue Nachricht' : `${extra.unread} neue Nachrichten`),
+        h('div', { class: 'small muted' }, 'vom Mahlzeitendienst – jetzt lesen')), icon('arrowRight', 20)));
+  }
+
+  if (extra.changes.length) {
+    const unseen = extra.changes.filter(c => c.unseen).length;
+    parts.push(h('div', { class: 'card' + (unseen ? ' changes-new' : '') },
+      h('div', { class: 'row between' }, h('h2', {}, 'Änderungen an deinen Einsätzen'), unseen ? h('span', { class: 'pill amber' }, `${unseen} neu`) : null),
+      h('ul', { class: 'list' }, extra.changes.map(c => {
+        const t = changeText(c.old, c.new);
+        return h('li', {},
+          h('span', { class: 'chg-ic ' + t.cls }, icon(t.icon, 18)),
+          h('div', { class: 'grow' }, h('b', {}, fmtLong(c.date)), h('div', { class: 'small' }, t.text),
+            h('div', { class: 'small muted' }, `geändert am ${fmtStamp(c.at)}`)),
+          c.unseen ? h('span', { class: 'pill amber' }, 'neu') : null);
+      }))));
+    if (unseen) driver.call('d_seen_changes').catch(() => {});
+  }
+
+  if (extra.open_days.length) {
+    parts.push(h('div', { class: 'card open-days' },
+      h('div', { class: 'row between' }, h('h2', {}, 'Hier fehlt noch jemand'), h('span', { class: 'pill red' }, `${extra.open_days.length} Tag${extra.open_days.length > 1 ? 'e' : ''}`)),
+      h('p', { class: 'small muted' }, 'An diesen Tagen sind noch nicht genug Fahrerinnen und Fahrer eingeteilt. Kannst du einspringen?'),
+      h('ul', { class: 'list' }, extra.open_days.map((o, i) => h('li', { class: i >= 6 ? 'more hidden' : null },
+        h('div', { class: 'grow' }, h('b', {}, fmtLong(o.date)),
+          h('div', { class: 'small' }, h('span', { class: 'count-low' }, `fehlt ${o.required - o.ist}`), ` · ${o.ist} von ${o.required} eingeteilt`,
+            o.my_plan === 'E' ? ' · du bist Ersatz' : o.my_plan === 'F' ? ' · du bist als abwesend eingetragen' : '')),
+        o.requested ? h('span', { class: 'pill amber' }, 'Anfrage gesendet')
+          : h('button', { class: 'btn sm green', onclick: () => requestModal(o.date, 'zusatz') }, icon('plus', 16), 'Ich kann')))),
+      extra.open_days.length > 6 ? h('button', { class: 'btn ghost sm', onclick: e => {
+        e.target.closest('.card').querySelectorAll('li.more').forEach(li => li.classList.toggle('hidden'));
+        e.target.textContent = e.target.textContent.startsWith('Alle') ? 'Weniger anzeigen' : `Alle ${extra.open_days.length} anzeigen`;
+      } }, `Alle ${extra.open_days.length} anzeigen`) : null));
   }
 
   if (next.length > 1) {
@@ -444,4 +488,65 @@ export function viewKonto() {
       try { await driver.call('d_logout'); } catch { }
       driver.clear(); location.hash = '#/';
     } }, 'Abmelden')));
+}
+
+// Beschreibung einer Planänderung in Alltagssprache
+function changeText(oldP, newP) {
+  const was = { '1': 'eingeteilt', 'E': 'als Ersatz eingeteilt', 'F': 'als abwesend eingetragen', 'K': 'als krank eingetragen' };
+  if (newP === '1') return { text: oldP === 'E' ? 'Vom Ersatz zum Einsatz: du fährst an diesem Tag.' : 'Neu eingeteilt: du fährst an diesem Tag.', icon: 'userCheck', cls: 'add' };
+  if (oldP === '1' && newP === 'F') return { text: 'Einsatz gestrichen: du bist als abwesend eingetragen.', icon: 'calX', cls: 'del' };
+  if (oldP === '1' && newP === 'K') return { text: 'Einsatz gestrichen: du bist als krank eingetragen. Gute Besserung!', icon: 'calX', cls: 'del' };
+  if (oldP === '1' && !newP) return { text: 'Einsatz gestrichen: du fährst an diesem Tag nicht.', icon: 'calX', cls: 'del' };
+  if (newP === 'E') return { text: 'Du bist jetzt als Ersatz eingeteilt.', icon: 'calClock', cls: 'info' };
+  if (!newP) return { text: `Nicht mehr ${was[oldP] || 'eingetragen'}.`, icon: 'calClock', cls: 'info' };
+  return { text: `Jetzt ${was[newP] || 'geändert (' + newP + ')'}.`, icon: 'calClock', cls: 'info' };
+}
+
+// ---------------- Nachrichten ----------------
+let chatTimer = null;
+export async function viewChat() {
+  if (!driver.token) { location.hash = '#/'; return; }
+  clearInterval(chatTimer);
+  unreadMsg = 0;
+  const list = h('div', { class: 'chat-list' }, h('p', { class: 'muted' }, 'Wird geladen …'));
+  const input = h('textarea', { rows: 2, placeholder: 'Nachricht an Tim und die Zentralen Dienste …', maxlength: 2000 });
+  const send = h('button', { class: 'btn', 'aria-label': 'Senden' }, icon('send', 18), 'Senden');
+  const box = h('div', { class: 'chat-input' }, input, send);
+  mount(shell('chat', h('h1', { class: 'd-hello' }, 'Nachrichten'),
+    h('p', { class: 'small muted' }, 'Hier schreibst du dem Mahlzeitendienst. Antworten und Mitteilungen an alle erscheinen hier.'),
+    list, box));
+  let lastId = null;
+  const load = async (scroll) => {
+    try {
+      const r = await driver.call('d_messages');
+      const last = r.messages.length ? r.messages[r.messages.length - 1].id : null;
+      if (last === lastId && !scroll) return;
+      lastId = last;
+      fill(list, r.messages.length ? renderBubbles(r.messages) : h('div', { class: 'card empty' }, icon('chats', 30, 'big-ic'), h('div', {}, 'Noch keine Nachrichten.')));
+      requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+    } catch (e) { fill(list, h('div', { class: 'card alert' }, errText(e))); }
+  };
+  send.onclick = async () => {
+    if (!input.value.trim()) return;
+    await busy(send, () => driver.call('d_send_message', { p_body: input.value }));
+    input.value = ''; load(true);
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send.click(); });
+  await load(true);
+  chatTimer = setInterval(() => { if (location.hash.startsWith('#/nachrichten')) load(false); else clearInterval(chatTimer); }, 20000);
+}
+
+export function renderBubbles(msgs) {
+  let lastDay = null;
+  const out = [];
+  for (const m of msgs) {
+    const day = iso(new Date(m.at));
+    if (day !== lastDay) { out.push(h('div', { class: 'chat-day' }, day === todayIso() ? 'Heute' : fmtLong(day))); lastDay = day; }
+    const t = new Date(m.at);
+    out.push(h('div', { class: 'bubble ' + (m.mine ? 'mine' : 'theirs') + (m.all ? ' all' : '') },
+      !m.mine || m.all ? h('div', { class: 'b-author' }, m.all ? [icon('megaphone', 13), ' Mitteilung an alle · ', m.author || ''] : (m.author || '')) : null,
+      h('div', { class: 'b-body' }, m.body),
+      h('div', { class: 'b-time' }, `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`)));
+  }
+  return out;
 }

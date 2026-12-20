@@ -1,6 +1,6 @@
 // Einstieg und Navigation (Hash-Router)
 import { sb } from './api.js';
-import { viewNames, viewPin, viewHome, viewPlan, viewForm, viewKonto } from './driver.js';
+import { viewNames, viewPin, viewHome, viewPlan, viewForm, viewKonto, viewChat } from './driver.js';
 import { staffRoute, passwordRecoveryModal, resetStaff } from './staff.js';
 import { viewPrint } from './print.js';
 import { viewInstall } from './install.js';
@@ -37,6 +37,7 @@ async function route() {
       case 'plan': return viewPlan();
       case 'umfrage': return viewForm(parts[1]);
       case 'konto': return viewKonto();
+      case 'nachrichten': return viewChat();
       case 'druck': return viewPrint(parts[1], parts[2]);
       case 'app': return viewInstall();
       case 'admin': return staffRoute(parts.slice(1));

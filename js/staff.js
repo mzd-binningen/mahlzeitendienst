@@ -1,12 +1,15 @@
 // Bereich für Admin (Tim) und Zentrale Dienste (Spitex)
 import { h, fill, mount, toast, errText, modal, confirmBox, busy, d, iso, todayIso, addDays, fmtShort, fmtLong, fmtFull,
-  fmtDate, fmtStamp, WD, MONTHS, CODE_LABEL, WISH_LABEL, legend, brand } from './ui.js';
+  fmtDate, fmtStamp, WD, MONTHS, CODE_LABEL, WISH_LABEL, legend, brand, initials } from './ui.js';
 import { sb, rpc } from './api.js';
 import { planTable, key, istCount, monthsOf } from './plan-table.js';
 import { icon } from './icons.js';
+import { renderBubbles } from './driver.js';
 
 let me = null;          // { email, name, role }
 let openReq = 0;
+let unreadMsg = 0;
+let threadTimer = null;
 const isAdmin = () => me && me.role === 'admin';
 const STATUS = { entwurf: 'Entwurf', offen: 'Offen zum Eintragen', planung: 'In Planung', veroeffentlicht: 'Veröffentlicht' };
 const statusPill = s => h('span', { class: 'status ' + s }, STATUS[s]);
@@ -20,7 +23,10 @@ export async function staffRoute(parts) {
     if (!me || !me.approved) { const pending = !!me; me = null; return viewNoAccess(session.user.email, pending); }
   }
   const [page, arg, arg2] = parts;
+  clearInterval(threadTimer);
+  try { unreadMsg = await rpc('s_unread'); } catch { }
   switch (page) {
+    case 'nachrichten': return viewMessages(arg);
     case undefined: case '': return viewDashboard();
     case 'periode': return viewPeriod(arg, arg2);
     case 'anfragen': return viewRequests();
@@ -97,11 +103,12 @@ export function passwordRecoveryModal() {
 
 // ---------------- Rahmen ----------------
 function shell(active, ...content) {
-  const items = [['', 'home', 'Übersicht'], ['anfragen', 'inbox', 'Anfragen'], ['fahrer', 'users', 'Fahrer'], ['abrechnung', 'wallet', 'Abrechnung']];
+  const items = [['', 'home', 'Übersicht'], ['anfragen', 'inbox', 'Anfragen'], ['nachrichten', 'chats', 'Nachrichten'], ['fahrer', 'users', 'Fahrer'], ['abrechnung', 'wallet', 'Abrechnung']];
   if (isAdmin()) items.push(['einstellungen', 'settings', 'Einstellungen']);
   const link = ([id, ico, label], mobile) => h('a', { href: '#/admin' + (id ? '/' + id : ''), class: (mobile ? 'nav ' : '') + (active === id ? 'on' : '') },
     icon(ico, 19), label,
-    id === 'anfragen' && openReq ? h('span', { class: 'badge' }, openReq) : null);
+    id === 'anfragen' && openReq ? h('span', { class: 'badge' }, openReq) : null,
+    id === 'nachrichten' && unreadMsg ? h('span', { class: 'badge' }, unreadMsg) : null);
   return h('div', { class: 's-shell' },
     h('aside', { class: 's-side' },
       brand('', '#/admin'),
@@ -519,6 +526,7 @@ async function viewDrivers() {
         h('td', { class: 'small' }, x.email ? h('a', { href: 'mailto:' + x.email }, x.email) : ''),
         h('td', { class: 'small' }, x.locked ? h('span', { class: 'pill red' }, 'gesperrt') : x.has_pin ? (x.last_login ? 'zuletzt ' + fmtDate(x.last_login) : h('span', { class: 'muted' }, 'noch nie angemeldet')) : h('span', { class: 'pill amber' }, 'kein PIN')),
         h('td', { class: 'nowrap' },
+          h('a', { class: 'btn ghost sm', href: '#/admin/nachrichten/' + x.id, title: 'Nachricht schreiben' }, icon('chat', 16)),
           h('button', { class: 'btn ghost sm', onclick: () => resetPin(x) }, 'PIN neu'),
           isAdmin() ? h('button', { class: 'btn ghost sm', onclick: () => driverModal(x) }, 'Bearbeiten') : null)))))),
     h('p', { class: 'small muted', style: { marginTop: '1rem' } }, 'Link für die Fahrerinnen und Fahrer: ', h('b', {}, location.origin + location.pathname)));
@@ -684,4 +692,73 @@ export async function staffPrintData(periodId) {
       cells: new Map(data.cells.filter(c => c.p).map(c => [key(c.t, c.d), { p: c.p }])),
     };
   } catch { return null; }
+}
+
+// ---------------- Nachrichten ----------------
+async function viewMessages(sel) {
+  const body = h('div', {}, loading());
+  mount(shell('nachrichten', body));
+  let t;
+  try { t = await rpc('s_threads'); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
+  const narrow = window.innerWidth < 900;
+  const listEl = h('div', { class: 'thread-list card' },
+    h('a', { class: 'thread' + (sel === 'alle' ? ' on' : ''), href: '#/admin/nachrichten/alle' },
+      h('span', { class: 'avatar all' }, icon('megaphone', 18)),
+      h('div', { class: 'grow' }, h('b', {}, 'Mitteilung an alle'), h('div', { class: 'small muted t-last' }, t.broadcasts[0] ? t.broadcasts[0].body : 'An alle Fahrerinnen und Fahrer schreiben'))),
+    t.threads.map(x => h('a', { class: 'thread' + (sel === x.driver_id ? ' on' : '') + (x.active ? '' : ' inactive'), href: '#/admin/nachrichten/' + x.driver_id },
+      h('span', { class: 'avatar' }, initials(x.name)),
+      h('div', { class: 'grow' }, h('div', { class: 'row between' }, h('b', {}, x.name), x.last_at ? h('span', { class: 'small muted' }, fmtShortStamp(x.last_at)) : null),
+        h('div', { class: 'small muted t-last' }, x.last_body ? (x.last_from_staff ? 'Du: ' : '') + x.last_body : 'Noch keine Nachrichten')),
+      +x.unread ? h('span', { class: 'badge' }, x.unread) : null)));
+  const pane = h('div', { class: 'thread-pane card' });
+  if (!sel) {
+    if (narrow) { fill(body, h('div', { class: 's-head' }, h('h1', {}, 'Nachrichten')), listEl); return; }
+    fill(pane, h('div', { class: 'empty' }, icon('chats', 40, 'big-ic'), h('div', {}, 'Links eine Person wählen oder eine Mitteilung an alle schreiben.')));
+  }
+  fill(body, h('div', { class: 's-head' }, h('h1', {}, 'Nachrichten')),
+    h('div', { class: 'msg-layout' + (narrow ? ' single' : '') }, narrow ? null : listEl, pane));
+  if (!sel) return;
+
+  const isAll = sel === 'alle';
+  const list = h('div', { class: 'chat-list' }, loading());
+  const input = h('textarea', { rows: 2, maxlength: 2000, placeholder: isAll ? 'Mitteilung an alle Fahrerinnen und Fahrer …' : 'Nachricht schreiben …' });
+  const send = h('button', { class: 'btn' + (isAll ? ' green' : '') }, icon('send', 18), isAll ? 'An alle senden' : 'Senden');
+  const head = h('div', { class: 'thread-head' });
+  fill(pane, head, list, h('div', { class: 'chat-input' }, input, send));
+  let lastLen = -1;
+  const load = async (force) => {
+    try {
+      if (isAll) {
+        const r = await rpc('s_threads');
+        fill(head, narrow ? h('a', { href: '#/admin/nachrichten', class: 'btn ghost sm' }, icon('chevronLeft', 16), 'Alle Gespräche') : null,
+          h('h2', {}, icon('megaphone', 20), ' Mitteilung an alle'),
+          h('p', { class: 'small muted' }, 'Erscheint bei allen Fahrerinnen und Fahrern unter «Nachrichten» und als Hinweis auf der Startseite.'));
+        const msgs = r.broadcasts.slice().reverse().map(b => ({ ...b, mine: true, all: true }));
+        if (msgs.length === lastLen && !force) return; lastLen = msgs.length;
+        fill(list, msgs.length ? renderBubbles(msgs) : h('p', { class: 'empty' }, 'Noch keine Mitteilungen.'));
+      } else {
+        const r = await rpc('s_thread', { p_driver: sel });
+        fill(head, narrow ? h('a', { href: '#/admin/nachrichten', class: 'btn ghost sm' }, icon('chevronLeft', 16), 'Alle Gespräche') : null,
+          h('div', { class: 'row between' }, h('h2', {}, r.driver.name),
+            r.driver.phone ? h('a', { class: 'btn light sm', href: 'tel:' + r.driver.phone.replace(/\s/g, '') }, icon('phone', 15), r.driver.phone) : null),
+          h('p', { class: 'small muted' }, r.driver.seen_at ? `Hat Nachrichten zuletzt gelesen am ${fmtStamp(r.driver.seen_at)}` : 'Hat die Nachrichten noch nie geöffnet.'));
+        if (r.messages.length === lastLen && !force) return; lastLen = r.messages.length;
+        fill(list, r.messages.length ? renderBubbles(r.messages) : h('p', { class: 'empty' }, 'Noch keine Nachrichten.'));
+      }
+      list.scrollTop = list.scrollHeight;
+    } catch (e) { fill(list, h('div', { class: 'banner warn' }, errText(e))); }
+  };
+  send.onclick = async () => {
+    if (!input.value.trim()) return;
+    if (isAll && !await confirmBox('Mitteilung an alle senden?', 'Alle Fahrerinnen und Fahrer sehen diese Nachricht.', 'Senden')) return;
+    await busy(send, () => rpc('s_send_message', { p_driver: isAll ? null : sel, p_body: input.value }));
+    input.value = ''; toast('Gesendet'); load(true);
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send.click(); });
+  await load(true);
+  threadTimer = setInterval(() => { if (location.hash.startsWith('#/admin/nachrichten')) load(false); else clearInterval(threadTimer); }, 20000);
+}
+function fmtShortStamp(ts) {
+  const x = new Date(ts);
+  return iso(x) === todayIso() ? `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` : `${x.getDate()}.${x.getMonth() + 1}.`;
 }
