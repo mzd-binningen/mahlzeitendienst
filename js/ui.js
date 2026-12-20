@@ -7,7 +7,7 @@ export function h(tag, attrs = {}, ...children) {
     if (k === 'class') el.className = v;
     else if (k === 'html') el.innerHTML = v;
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) sk.startsWith('--') ? el.style.setProperty(sk, sv) : (el.style[sk] = sv); }
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const c of children.flat(Infinity)) {
@@ -160,5 +160,6 @@ export function brand(size = '', href = null) {
 export function pageSize(orientation) {
   let st = document.getElementById('page-size');
   if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.append(st); }
-  st.textContent = `@page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '8mm' : '12mm'}; }`;
+  st.textContent = orientation === 'landscape-print' ? '@page { size: 297mm 210mm; margin: 0; }'
+    : `@page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '8mm' : '12mm'}; }`;
 }

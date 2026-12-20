@@ -183,7 +183,7 @@ with sync_playwright() as p:
     page.wait_for_selector('text=Perioden')
     shot(page, '44-dashboard-after')
     page.goto(BASE + f'#/druck/{period_id}/2027-01')
-    page.wait_for_selector('.print-page')
+    page.wait_for_selector('.sheet')
     shot(page, '45-print')
     page.emulate_media(media='print')
     page.pdf(path=str(OUT / 'print.pdf'), landscape=True, format='A4', print_background=True)

@@ -1,12 +1,14 @@
-// Druckansicht (A4 quer) – ersetzt «Print to PDF» aus Excel
-import { h, mount, errText, fmtStamp, MONTHS, legend, brand, pageSize } from './ui.js';
+// Druckansicht: pro Monat ein sauberes A4-Querformat (297 × 210 mm)
+import { h, mount, errText, fmtStamp, d, WD, MONTHS, weekNo, brand, pageSize } from './ui.js';
 import { icon } from './icons.js';
 import { driver } from './api.js';
 import { staffPrintData } from './staff.js';
-import { planTable, key, monthsOf } from './plan-table.js';
+import { key, monthsOf } from './plan-table.js';
+
+const TABLE_H = 162;     // mm für die Tabelle (Rest der 190 mm: Kopf und Fusszeile)
 
 export async function viewPrint(periodId, month) {
-  pageSize('landscape');
+  pageSize('landscape-print');
   mount(h('div', { class: 'boot' }, 'Druckansicht wird vorbereitet …'));
   let src = await staffPrintData(periodId);
   if (!src && driver.token) {
@@ -25,24 +27,90 @@ export async function viewPrint(periodId, month) {
   const { period, days, drivers, cells } = src;
   const months = monthsOf(days);
   const keys = month && months.has(month) ? [month] : [...months.keys()];
-  const version = period.status && period.status !== 'veroeffentlicht' ? `Entwurf (${({ entwurf: 'Entwurf', offen: 'Umfrage offen', planung: 'in Planung' })[period.status]})`
+  const draft = period.status && period.status !== 'veroeffentlicht';
+  const version = draft ? ({ entwurf: 'Entwurf', offen: 'Entwurf – Umfrage offen', planung: 'Entwurf – in Planung' })[period.status]
     : `Version vom ${fmtStamp(period.changed_at || period.published_at)}`;
   document.title = `Einsatzplan ${period.title}`;
-  mount(h('div', {},
+
+  const sheets = keys.map(mk => sheet(mk, months.get(mk), drivers, cells, version, draft));
+  const stage = h('div', { class: 'sheet-stage' }, sheets);
+  mount(h('div', { class: 'print-view' },
     h('div', { class: 'print-bar no-print' },
       h('button', { class: 'btn', onclick: () => window.print() }, icon('printer', 18), 'Drucken / Als PDF speichern'),
       h('button', { class: 'btn light', onclick: () => (history.length > 1 ? history.back() : window.close()) }, 'Schliessen'),
-      h('span', { class: 'small muted', style: { alignSelf: 'center' } }, 'Tipp: Im Druckdialog «Als PDF speichern» wählen, dann kann das PDF z. B. in Teams abgelegt werden.')),
-    keys.map(mk => {
-      const md = months.get(mk);
-      const used = drivers.filter(dr => (dr.active !== false) || md.some(x => cells.has(key(x.date, dr.id))));
-      const [y, m] = mk.split('-').map(Number);
-      return h('section', { class: 'print-page' },
-        h('div', { class: 'ph' },
-          h('div', { class: 'row', style: { gap: '14px', alignItems: 'flex-end' } }, brand(), h('h1', {}, `Einsatzplan ${MONTHS[m - 1]} ${y}`)),
-          h('div', { class: 'small' }, version)),
-        planTable({ days: md, drivers: used, cells, print: true, compact: true }),
-        legend(),
-        h('div', { class: 'small muted', style: { marginTop: '4px' } }, 'Einsatz jeweils 11–13 Uhr · Fragen: Tim Wehrli 076 366 01 61 · Spitex 061 425 98 00'));
-    })));
+      h('span', { class: 'small muted' }, `${sheets.length} Seite${sheets.length > 1 ? 'n' : ''} · A4 quer · im Druckdialog «Als PDF speichern» wählen, um das PDF z. B. in Teams abzulegen.`)),
+    stage));
+  // Bildschirmvorschau: Blätter auf Fensterbreite verkleinern
+  const fit = () => {
+    const sheetPx = 297 * 96 / 25.4;
+    stage.style.setProperty('--s', Math.min(1, (stage.clientWidth - 24) / sheetPx));
+  };
+  fit(); window.addEventListener('resize', fit);
+}
+
+function sheet(mk, monthDays, drivers, cells, version, draft) {
+  const [y, m] = mk.split('-').map(Number);
+  // Nur Werktage und Feiertage; Wochenenden fallen weg
+  const days = monthDays.filter(x => !(x.closed && (!x.note || x.note === 'Wochenende')));
+  const used = drivers.filter(dr => dr.active !== false || days.some(x => cells.has(key(x.date, dr.id))));
+
+  const rows = [];
+  let lastWk = null;
+  for (const day of days) {
+    const wk = weekNo(day.date);
+    if (wk !== lastWk) { rows.push({ type: 'week', wk, date: day.date }); lastWk = wk; }
+    rows.push({ type: day.closed ? 'closed' : 'day', day });
+  }
+  // Zeilenhöhe so wählen, dass die Tabelle die Seite füllt
+  const units = rows.reduce((s, r) => s + (r.type === 'week' ? .62 : r.type === 'closed' ? .75 : 1), 0) + 1.9 + 1.05;
+  const u = Math.max(4.3, Math.min(7.4, TABLE_H / units));
+  const fs = Math.max(7.6, Math.min(10, u * 1.42));   // Schriftgrösse in pt
+
+  const colgroup = h('colgroup', {}, h('col', { class: 'c-date' }), used.map(() => h('col')), h('col', { class: 'c-sum' }));
+  const thead = h('thead', {}, h('tr', {}, h('th', { class: 'p-date' }, 'Datum'),
+    used.map(dr => h('th', {}, h('span', {}, dr.name))), h('th', { class: 'p-sum' }, 'Besetzt')));
+  const tbody = h('tbody');
+  let zebra = 0;
+  for (const r of rows) {
+    if (r.type === 'week') {
+      const dt = d(r.date); const mon = new Date(dt); mon.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+      const fri = new Date(mon); fri.setDate(mon.getDate() + 4);
+      tbody.append(h('tr', { class: 'p-week' }, h('td', { colspan: used.length + 2 },
+        h('b', {}, `KW ${r.wk}`), ` · ${mon.getDate()}. ${MONTHS[mon.getMonth()]} – ${fri.getDate()}. ${MONTHS[fri.getMonth()]}`)));
+      zebra = 0;
+      continue;
+    }
+    const day = r.day, dt = d(day.date);
+    const dateCell = h('td', { class: 'p-date' }, h('b', {}, WD[dt.getDay()]), ` ${dt.getDate()}.${dt.getMonth() + 1}.`);
+    if (r.type === 'closed') {
+      tbody.append(h('tr', { class: 'p-closed' }, dateCell, h('td', { colspan: used.length + 1 }, day.note || 'kein Dienst')));
+      continue;
+    }
+    let ist = 0;
+    const tds = used.map(dr => {
+      const c = cells.get(key(day.date, dr.id));
+      const p = c && c.p;
+      if (p === '1') ist++;
+      return h('td', {}, p ? h('span', { class: 'pc pc-' + p }, p) : null);
+    });
+    const low = ist < day.required;
+    tbody.append(h('tr', { class: 'p-day' + (zebra++ % 2 ? ' z' : '') }, dateCell, tds,
+      h('td', { class: 'p-sum' + (low ? ' low' : '') }, `${ist}/${day.required}`)));
+  }
+  const totals = used.map(dr => days.filter(x => !x.closed && (cells.get(key(x.date, dr.id)) || {}).p === '1').length);
+  const tfoot = h('tfoot', {}, h('tr', {}, h('td', { class: 'p-date' }, 'Fahrten'),
+    totals.map(n => h('td', {}, n || '–')), h('td', { class: 'p-sum' }, totals.reduce((a, b) => a + b, 0))));
+
+  const table = h('table', { class: 'ptable', style: { '--u': u + 'mm', fontSize: fs + 'pt' } }, colgroup, thead, tbody, tfoot);
+  const chip = (code, text) => h('span', { class: 'lg' }, h('span', { class: 'pc pc-' + code }, code), text);
+  return h('div', { class: 'sheet-box' }, h('section', { class: 'sheet' + (draft ? ' draft' : '') },
+    h('header', { class: 'sh-head' },
+      brand(),
+      h('div', { class: 'sh-title' }, h('div', { class: 'sh-kicker' }, 'Einsatzplan Fahrerinnen & Fahrer'), h('h1', {}, `${MONTHS[m - 1]} ${y}`)),
+      h('div', { class: 'sh-meta' }, h('b', {}, version), h('span', {}, 'Einsatz jeweils 11–13 Uhr'))),
+    h('div', { class: 'sh-rule' }),
+    table,
+    h('footer', { class: 'sh-foot' },
+      h('div', { class: 'sh-legend' }, chip('1', 'Einsatz'), chip('E', 'Ersatz'), chip('F', 'abwesend'), chip('K', 'krank'), chip('S', 'Tim Studium'), chip('WK', 'Tim WK')),
+      h('div', { class: 'sh-contact' }, 'Fragen: Tim Wehrli 076 366 01 61 · Spitex ABS 061 425 98 00'))));
 }
