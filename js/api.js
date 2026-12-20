@@ -7,6 +7,7 @@ const cfg = { ...DEFAULTS, ...(window.MZD_CONFIG || {}) };
 const local = location.hostname === 'localhost';   // lokaler Testserver
 const url = local ? location.origin : cfg.supabaseUrl;
 const key = local ? 'local-test-key' : cfg.supabaseKey;
+export const SUPA = { url, key, local };
 
 export const sb = window.supabase.createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'mzd-staff-auth' },

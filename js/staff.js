@@ -5,6 +5,7 @@ import { sb, rpc } from './api.js';
 import { planTable, key, istCount, monthsOf } from './plan-table.js';
 import { icon } from './icons.js';
 import { renderBubbles } from './driver.js';
+import { pushCard } from './push.js';
 
 let me = null;          // { email, name, role }
 let openReq = 0;
@@ -712,11 +713,11 @@ async function viewMessages(sel) {
       +x.unread ? h('span', { class: 'badge' }, x.unread) : null)));
   const pane = h('div', { class: 'thread-pane card' });
   if (!sel) {
-    if (narrow) { fill(body, h('div', { class: 's-head' }, h('h1', {}, 'Nachrichten')), listEl); return; }
+    if (narrow) { fill(body, h('div', { class: 's-head' }, h('h1', {}, 'Nachrichten')), listEl, pushCard('staff')); return; }
     fill(pane, h('div', { class: 'empty' }, icon('chats', 40, 'big-ic'), h('div', {}, 'Links eine Person wählen oder eine Mitteilung an alle schreiben.')));
   }
   fill(body, h('div', { class: 's-head' }, h('h1', {}, 'Nachrichten')),
-    h('div', { class: 'msg-layout' + (narrow ? ' single' : '') }, narrow ? null : listEl, pane));
+    h('div', { class: 'msg-layout' + (narrow ? ' single' : '') }, narrow ? null : h('div', {}, listEl, pushCard('staff')), pane));
   if (!sel) return;
 
   const isAll = sel === 'alle';

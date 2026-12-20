@@ -439,6 +439,12 @@ textarea { min-height: 90px; resize: vertical; }
 .chg-ic.info { background: var(--cE-bg); color: var(--cE); }
 .open-days { border: 1.5px solid rgba(192, 53, 43, .25); }
 
+/* ---------- Benachrichtigungen ---------- */
+.push-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; color: var(--blue); background: rgba(21, 79, 144, .1); }
+.push-ic.on { color: #fff; background: linear-gradient(135deg, var(--green), var(--green-2)); }
+.push-card h2 { margin: 0 0 .2rem; }
+.push-hint { border: 1.5px solid rgba(21, 79, 144, .3); }
+
 /* ---------- Nachrichten ---------- */
 .chat-list { display: flex; flex-direction: column; gap: .45rem; padding: .3rem 0 1rem; }
 .chat-day { align-self: center; font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: .7rem 0 .2rem; background: rgba(255, 255, 255, .6); padding: .15rem .7rem; border-radius: 999px; }

@@ -6,6 +6,7 @@ import { buildIcs, downloadIcs } from './ics.js';
 import { planTable, key, monthsOf } from './plan-table.js';
 import { installHint, installNow, isStandalone } from './install.js';
 import { icon } from './icons.js';
+import { pushCard, pushHint } from './push.js';
 
 
 function shell(active, ...content) {
@@ -214,6 +215,8 @@ export async function viewHome() {
     h('div', { class: 'kicker', style: { color: 'var(--green)' } }, 'Dein Jahr ' + data.today.slice(0, 4)),
     h('div', { class: 'stat', style: { fontSize: '2.4rem', fontWeight: 800, color: 'var(--blue)' } }, data.year_count),
     h('div', { class: 'small muted' }, 'Einsätze gefahren – herzlichen Dank!')));
+  const pHint = hint ? null : await pushHint().catch(() => null);
+  if (pHint) { const heroIdx = parts.findIndex(x => x.classList && x.classList.contains('hero')); parts.splice(heroIdx >= 0 ? heroIdx + 1 : parts.length, 0, pHint); }
   if (hint) {
     if (window.innerWidth >= 980) side.unshift(hint);
     else { const heroIdx = parts.findIndex(x => x.classList && x.classList.contains('hero')); parts.splice(heroIdx >= 0 ? heroIdx + 1 : parts.length, 0, hint); }
@@ -453,6 +456,7 @@ export function viewKonto() {
   const newPin2 = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'new-password' });
   mount(shell('konto',
     h('h1', { class: 'd-hello' }, driver.name),
+    pushCard('driver'),
     h('div', { class: 'card' },
       h('h2', {}, 'Kalender'),
       h('p', { class: 'muted' }, 'Lade alle deine geplanten Einsätze als Kalendereinträge herunter (jeweils 11–13 Uhr mit Erinnerung eine Stunde vorher). Nach Planänderungen einfach nochmals laden: bestehende Einträge werden ersetzt.'),

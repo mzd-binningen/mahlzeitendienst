@@ -4,6 +4,7 @@ import { viewNames, viewPin, viewHome, viewPlan, viewForm, viewKonto, viewChat }
 import { staffRoute, passwordRecoveryModal, resetStaff } from './staff.js';
 import { viewPrint } from './print.js';
 import { viewInstall } from './install.js';
+import { registerSW } from './push.js';
 import { toast, errText, pageSize } from './ui.js';
 
 let recovering = false;
@@ -49,5 +50,6 @@ async function route() {
   }
 }
 
+registerSW();
 window.addEventListener('hashchange', route);
 route();
