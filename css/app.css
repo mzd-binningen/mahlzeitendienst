@@ -723,6 +723,26 @@ html[data-theme="dark"] .install-hint .hint-icon, html[data-theme="dark"] .app-i
 .theme-btn { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid rgba(21, 79, 144, .2); background: rgba(255, 255, 255, .6); color: var(--ink); border-radius: 10px; padding: .3rem .7rem; cursor: pointer; font-size: .8rem; font-weight: 600; }
 .theme-toggle button { display: inline-flex; align-items: center; gap: .1rem; }
 
+
+/* ---------- Tausch & Ferien ---------- */
+.how-box { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: .3rem 0 .8rem; }
+.how { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; text-align: left; padding: .8rem .9rem; border-radius: 14px;
+  border: 1.5px solid rgba(21, 79, 144, .18); background: rgba(255, 255, 255, .55); color: var(--ink); cursor: pointer; font: inherit; }
+.how .ic { color: var(--blue); }
+.how b { font-size: .98rem; }
+.how span { font-size: .8rem; color: var(--muted); }
+.how.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 3px rgba(21, 79, 144, .12); }
+html[data-theme="dark"] .how { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .14); }
+html[data-theme="dark"] .how.on { border-color: #8cbcf4; background: rgba(59, 128, 212, .2); }
+html[data-theme="dark"] .how .ic { color: #8cbcf4; }
+.chg-ic.swap-ic { background: var(--cE-bg); color: var(--cE); }
+.col-end { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
+.card.swaps { border-left: 4px solid var(--blue-2); }
+.wish-row.ferien { opacity: .8; }
+.swap-box .swap-line { display: flex; align-items: center; gap: .6rem; font-size: 1.05rem; margin-bottom: .3rem; }
+.swap-box .swap-line .ic { color: var(--blue); }
+@media (max-width: 420px) { .how-box { grid-template-columns: 1fr; } }
+
 /* ---------- Responsiv ---------- */
 /* Desktop: Startseite zweispaltig */
 @media (min-width: 980px) {

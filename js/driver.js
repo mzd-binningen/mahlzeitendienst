@@ -131,7 +131,7 @@ export async function viewHome() {
       n.others.length ? h('p', { class: 'muted', style: { marginTop: '.4rem' } }, 'Mit: ' + n.others.join(', ')) : null,
       h('div', { class: 'row', style: { marginTop: '.8rem' } },
         h('button', { class: 'btn on-dark', onclick: () => icsFor([n], settings) }, icon('calendarAdd', 18), 'In den Kalender'),
-        hasOpenReq(data, n.date) ? h('span', { class: 'pill amber' }, 'Anfrage offen') :
+        hasOpenReq(data, n.date) ? reqPill(data, extra, n.date) :
           h('button', { class: 'btn on-dark outline', onclick: () => askCancel(n.date) }, 'Ich kann nicht'))));
   } else {
     parts.push(h('div', { class: 'card' }, h('h2', {}, 'Keine Einsätze geplant'),
@@ -160,6 +160,23 @@ export async function viewHome() {
     if (unseen) driver.call('d_seen_changes').catch(() => {});
   }
 
+  if (extra.swaps.length) {
+    parts.push(h('div', { class: 'card swaps' },
+      h('div', { class: 'row between' }, h('h2', {}, 'Einsätze zum Übernehmen'), h('span', { class: 'pill blue' }, icon('swap', 13), ' ' + extra.swaps.length)),
+      h('p', { class: 'small muted' }, 'Diese Einsätze geben andere ab. Wenn du übernimmst, bestätigt das Büro den Tausch.'),
+      h('ul', { class: 'list' }, extra.swaps.map(w => h('li', {},
+        h('span', { class: 'chg-ic swap-ic' }, icon('swap', 18)),
+        h('div', { class: 'grow' }, h('b', {}, fmtLong(w.date)), h('div', { class: 'small' }, `von ${w.from}`, w.message ? h('span', { class: 'muted' }, ` · «${w.message}»`) : null)),
+        w.mine ? h('div', { class: 'col-end' }, h('span', { class: 'pill amber' }, 'du übernimmst – wartet aufs Büro'),
+            h('button', { class: 'btn ghost sm', onclick: async e => {
+              if (!await confirmBox('Doch nicht übernehmen?', `Der Einsatz am ${fmtShort(w.date)} wird wieder für andere frei.`, 'Doch nicht')) return;
+              await busy(e.target, () => driver.call('d_untake_swap', { p_id: w.id })); viewHome(); } }, 'Doch nicht'))
+          : h('button', { class: 'btn sm green', onclick: async e => {
+              if (!await confirmBox(`Einsatz am ${fmtShort(w.date)} übernehmen?`, `Du fährst dann für ${w.from}. Sobald das Büro bestätigt, siehst du den Einsatz in deinem Plan.`, 'Ich übernehme')) return;
+              await busy(e.target, () => driver.call('d_take_swap', { p_id: w.id })); toast('Danke! Das Büro bestätigt den Tausch.'); viewHome(); } },
+            icon('handshake', 16), 'Ich übernehme'))))));
+  }
+
   if (extra.open_days.length) {
     parts.push(h('div', { class: 'card open-days' },
       h('div', { class: 'row between' }, h('h2', {}, 'Hier fehlt noch jemand'), h('span', { class: 'pill red' }, `${extra.open_days.length} Tag${extra.open_days.length > 1 ? 'e' : ''}`)),
@@ -182,7 +199,7 @@ export async function viewHome() {
       h('ul', { class: 'list' }, next.slice(1).map((n, i) => h('li', { class: i >= 5 ? 'more hidden' : null },
         h('div', { class: 'grow' }, h('b', {}, fmtLong(n.date)),
           n.others.length ? h('div', { class: 'small muted' }, 'Mit ' + n.others.join(', ')) : null),
-        hasOpenReq(data, n.date) ? h('span', { class: 'pill amber' }, 'Anfrage offen') :
+        hasOpenReq(data, n.date) ? reqPill(data, extra, n.date) :
           h('button', { class: 'btn ghost sm', onclick: () => askCancel(n.date), 'aria-label': 'Abmelden für ' + fmtLong(n.date) }, 'Kann nicht')))),
       next.length > 6 ? h('button', { class: 'btn ghost sm', style: { marginTop: '.3rem' }, onclick: e => {
         e.target.closest('.card').querySelectorAll('li.more').forEach(li => li.classList.toggle('hidden'));
@@ -203,7 +220,8 @@ export async function viewHome() {
     side.push(h('div', { class: 'card' }, h('h2', {}, 'Meine Anfragen'),
       h('ul', { class: 'list' }, data.requests.map(r => h('li', {},
         h('div', { class: 'grow' },
-          h('div', {}, h('b', {}, fmtShort(r.date)), ' · ', r.kind === 'abmelden' ? 'Ich kann nicht' : 'Ich kann zusätzlich fahren'),
+          h('div', {}, h('b', {}, fmtShort(r.date)), ' · ', r.kind === 'tausch' ? 'Einsatz abgegeben' : r.kind === 'abmelden' ? (r.message && r.message.startsWith('Ferien (automatisch') ? 'Ferien' : 'Ich kann nicht') : 'Ich kann zusätzlich fahren'),
+          r.kind === 'tausch' ? h('div', { class: 'small' }, extra.takers[r.id] ? `${extra.takers[r.id]} übernimmt` : r.status === 'offen' ? 'noch niemand hat übernommen' : '') : null,
           r.answer ? h('div', { class: 'small muted' }, 'Antwort: ' + r.answer) : null),
         h('span', { class: 'pill ' + st[r.status][0] }, st[r.status][1]),
         r.status === 'offen' ? h('button', { class: 'btn ghost sm', onclick: async e => {
@@ -212,6 +230,7 @@ export async function viewHome() {
         } }, 'Zurückziehen') : null)))));
   }
 
+  side.push(absenceCard(extra.absences));
   side.push(h('div', { class: 'card', style: { textAlign: 'center' } },
     h('div', { class: 'kicker', style: { color: 'var(--green)' } }, 'Dein Jahr ' + data.today.slice(0, 4)),
     h('div', { class: 'stat', style: { fontSize: '2.4rem', fontWeight: 800, color: 'var(--blue)' } }, data.year_count),
@@ -231,6 +250,50 @@ function unwrapSettings(s) {
   return out;
 }
 function hasOpenReq(data, date) { return data.requests.some(r => r.date === date && r.status === 'offen'); }
+function reqPill(data, extra, date) {
+  const r = data.requests.find(x => x.date === date && x.status === 'offen');
+  if (r && r.kind === 'tausch') return h('span', { class: 'pill blue' }, extra.takers[r.id] ? `${extra.takers[r.id]} übernimmt` : 'abgegeben');
+  return h('span', { class: 'pill amber' }, 'Anfrage offen');
+}
+
+// ---------------- Ferien ----------------
+function absenceCard(list) {
+  return h('div', { class: 'card' },
+    h('div', { class: 'row between' }, h('h2', {}, 'Meine Ferien'), h('button', { class: 'btn sm light', onclick: absenceModal }, icon('plus', 15), 'Eintragen')),
+    list.length ? h('ul', { class: 'list' }, list.map(a => h('li', {},
+      h('span', { class: 'chg-ic', style: { background: 'var(--cF-bg)', color: 'var(--cF)' } }, icon('palm', 17)),
+      h('div', { class: 'grow' }, h('b', {}, `${fmtDay(a.start_date)} – ${fmtDate(a.end_date)}`), a.note ? h('div', { class: 'small muted' }, a.note) : null),
+      h('button', { class: 'btn ghost sm', onclick: async e => {
+        if (!await confirmBox('Ferien löschen?', 'Die Tage werden wieder freigegeben. Einsätze, die du deswegen abgegeben hast, musst du aber neu mit dem Büro abmachen.', 'Löschen', { danger: true })) return;
+        await busy(e.target, () => driver.call('d_delete_absence', { p_id: a.id })); toast('Gelöscht'); viewHome();
+      } }, 'Löschen'))))
+      : h('p', { class: 'small muted', style: { margin: 0 } }, 'Bist du länger weg? Trag deine Ferien hier ein – auch für Monate, die noch nicht geplant sind. Du wirst dann an diesen Tagen nicht eingeteilt.'));
+}
+
+function absenceModal() {
+  const t = todayIso();
+  const from = h('input', { type: 'date', min: t }), to = h('input', { type: 'date', min: t });
+  const note = h('input', { type: 'text', placeholder: 'z. B. Ferien im Tessin (freiwillig)', maxlength: 200 });
+  from.onchange = () => { to.min = from.value; if (!to.value || to.value < from.value) to.value = from.value; };
+  const m = modal([
+    h('h2', {}, 'Ferien eintragen'),
+    h('p', { class: 'muted small' }, 'An diesen Tagen wirst du in allen Plänen als abwesend (F) eingetragen. Das gilt auch für Monate, die erst später geplant werden.'),
+    h('div', { class: 'row' }, h('div', { class: 'field grow' }, h('label', {}, 'Von'), from), h('div', { class: 'field grow' }, h('label', {}, 'Bis'), to)),
+    h('div', { class: 'field' }, h('label', {}, 'Notiz (freiwillig)'), note),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn light', onclick: () => m.close() }, 'Abbrechen'),
+      h('button', { class: 'btn primary', onclick: async e => {
+        if (!from.value) return toast('Bitte das erste Datum wählen', true);
+        const r = await busy(e.target, () => driver.call('d_add_absence', { p_start: from.value, p_end: to.value || from.value, p_note: note.value }));
+        m.close();
+        if (r.conflicts) modal([h('h2', {}, 'Ferien eingetragen'),
+          h('p', {}, r.conflicts === 1 ? 'In deinen Ferien bist du an einem Tag schon eingeteilt.' : `In deinen Ferien bist du an ${r.conflicts} Tagen schon eingeteilt.`),
+          h('p', { class: 'muted small' }, 'Das Büro hat dafür automatisch eine Abmeldung erhalten und sucht Ersatz. Bis sie bestätigt ist, bleibst du im Plan.'),
+          h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: ev => { ev.target.closest('.modal-bg').remove(); viewHome(); } }, 'Verstanden'))]);
+        else { toast('Ferien eingetragen – schöne Zeit!'); viewHome(); }
+      } }, 'Eintragen')),
+  ]);
+}
 
 function icsFor(list, settings) {
   const ics = buildIcs(list.map(n => ({ date: n.date, others: n.others, driverId: driver.id })), settings);
@@ -242,26 +305,48 @@ function askCancel(date) { requestModal(date, 'abmelden'); }
 
 export function requestModal(date, kind, after) {
   let reason = 'abwesend';
-  const msg = h('textarea', { placeholder: kind === 'abmelden' ? 'z. B. Arzttermin, oder: Ich habe mit Erich getauscht' : 'z. B. Ich könnte auch am Vormittag helfen' });
+  let how = 'tausch';
+  const msg = h('textarea', { placeholder: kind === 'abmelden' ? 'z. B. Arzttermin' : 'z. B. Ich könnte auch am Vormittag helfen' });
   const reasons = h('div', { class: 'chips' }, [['abwesend', 'Abwesend / Termin'], ['krank', 'Krank'], ['anderes', 'Anderes']].map(([v, l]) =>
     h('button', { class: 'chip' + (v === reason ? ' on' : ''), onclick: e => {
       reason = v; reasons.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); e.target.classList.add('on');
     } }, l)));
+  const info = h('p', { class: 'muted small' });
+  const reasonField = h('div', { class: 'field' }, h('label', {}, 'Grund'), reasons);
+  const sendBtn = h('button', { class: 'btn primary' }, 'Anfrage senden');
+  const setHow = v => {
+    how = v;
+    howBox.querySelectorAll('.how').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    reasonField.hidden = v === 'tausch';
+    info.textContent = v === 'tausch'
+      ? 'Die anderen Fahrerinnen und Fahrer sehen deinen Einsatz und können ihn übernehmen. Sobald jemand zusagt und das Büro bestätigt, bist du frei. Bis dahin bleibst du eingeteilt.'
+      : 'Deine Anfrage geht an Tim und die Zentralen Dienste, sie suchen Ersatz. Bis sie bestätigt ist, bleibst du eingeteilt. Bei kurzfristigen Ausfällen bitte zusätzlich anrufen: 061 425 98 00.';
+    sendBtn.textContent = v === 'tausch' ? 'Einsatz anbieten' : 'Anfrage senden';
+  };
+  const howBox = h('div', { class: 'how-box' },
+    h('button', { class: 'how', 'data-v': 'tausch', onclick: () => setHow('tausch') }, icon('swap', 20), h('b', {}, 'Einsatz abgeben'), h('span', {}, 'Jemand anderes übernimmt')),
+    h('button', { class: 'how', 'data-v': 'abmelden', onclick: () => setHow('abmelden') }, icon('calX', 20), h('b', {}, 'Abmelden'), h('span', {}, 'Das Büro sucht Ersatz')));
+  if (kind === 'abmelden') setHow(date === todayIso() || date === addDays(todayIso(), 1) ? 'abmelden' : 'tausch');
+  else info.textContent = 'Deine Anfrage geht an Tim und die Zentralen Dienste. Du wirst eingeteilt, sobald sie bestätigt ist.';
   const m = modal([
     h('h2', {}, kind === 'abmelden' ? 'Ich kann nicht fahren' : 'Ich kann zusätzlich fahren'),
     h('p', {}, h('b', {}, fmtFull(date))),
-    h('p', { class: 'muted small' }, kind === 'abmelden'
-      ? 'Deine Anfrage geht an Tim und die Zentralen Dienste. Bis sie bestätigt ist, bleibst du eingeteilt. Bei kurzfristigen Ausfällen bitte zusätzlich anrufen: 061 425 98 00.'
-      : 'Deine Anfrage geht an Tim und die Zentralen Dienste. Du wirst eingeteilt, sobald sie bestätigt ist.'),
-    kind === 'abmelden' ? h('div', { class: 'field' }, h('label', {}, 'Grund'), reasons) : null,
+    kind === 'abmelden' ? howBox : null,
+    info,
+    kind === 'abmelden' ? reasonField : null,
     h('div', { class: 'field' }, h('label', {}, 'Nachricht (freiwillig)'), msg),
     h('div', { class: 'actions' },
       h('button', { class: 'btn light', onclick: () => m.close() }, 'Abbrechen'),
-      h('button', { class: 'btn primary', onclick: async e => {
-        await busy(e.target, () => driver.call('d_request', { p_date: date, p_kind: kind, p_reason: kind === 'abmelden' ? reason : null, p_message: msg.value }));
-        m.close(); toast('Anfrage gesendet'); (after || viewHome)();
-      } }, 'Anfrage senden')),
+      sendBtn),
   ]);
+  sendBtn.onclick = async () => {
+    if (kind === 'abmelden' && how === 'tausch') {
+      await busy(sendBtn, () => driver.call('d_offer_swap', { p_date: date, p_message: msg.value }));
+      m.close(); toast('Dein Einsatz ist zum Übernehmen ausgeschrieben'); (after || viewHome)(); return;
+    }
+    await busy(sendBtn, () => driver.call('d_request', { p_date: date, p_kind: kind, p_reason: kind === 'abmelden' ? reason : null, p_message: msg.value }));
+    m.close(); toast('Anfrage gesendet'); (after || viewHome)();
+  };
 }
 
 // ---------------- Einsatzplan (alle) ----------------
@@ -350,7 +435,8 @@ export async function viewForm(periodId) {
   try { data = await driver.call('d_form', { p_period: periodId }); } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
   const p = data.period;
   const editable = p.status === 'offen';
-  const wishes = new Map(data.days.filter(x => !x.closed).map(x => [x.date, x.wish || null]));
+  const wishes = new Map(data.days.filter(x => !x.closed && !x.ferien).map(x => [x.date, x.wish || null]));
+  const ferienDays = data.days.filter(x => !x.closed && x.ferien).length;
   let dirty = false;
   const counter = h('div', { class: 'counter' });
   const saveBtn = h('button', { class: 'btn grow' }, data.submitted_at ? 'Änderungen speichern' : 'Speichern & abgeben');
@@ -380,6 +466,8 @@ export async function viewForm(periodId) {
       list.append(h('div', { class: 'week-head' }, `Woche vom ${fmtDay(mon)} bis ${fmtDay(fri)}`)); lastWeek = wk;
     }
     if (day.closed) { list.append(h('div', { class: 'wish-row closed' }, h('div', { class: 'day' }, fmtShort(day.date)), day.note || 'kein Dienst')); continue; }
+    if (day.ferien) { list.append(h('div', { class: 'wish-row ferien' }, h('div', { class: 'day' }, h('b', {}, WD[wd] + ' ' + d(day.date).getDate() + '.'), h('span', {}, MONTHS[d(day.date).getMonth()])),
+      h('span', { class: 'pill red' }, icon('palm', 13), ' Ferien'))); continue; }
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': fmtLong(day.date) },
       [['kann', [icon('check', 18), 'Fahren']], ['ersatz', 'Ersatz'], ['nicht', [icon('x', 18), 'Nein']]].map(([v, l]) =>
         h('button', { 'data-v': v, class: wishes.get(day.date) === v ? 'on' : '', disabled: !editable, 'aria-pressed': wishes.get(day.date) === v ? 'true' : 'false',
@@ -439,6 +527,7 @@ export async function viewForm(periodId) {
       ? `Bitte trage für jeden Tag ein, ob du fahren kannst.${p.deadline ? ' Eintragen bis ' + fmtLong(p.deadline) + '.' : ''}`
       : 'Die Umfrage ist geschlossen. Hier siehst du, was du eingetragen hast.'),
     p.note ? h('div', { class: 'banner info' }, p.note) : null,
+    ferienDays ? h('div', { class: 'banner info' }, icon('palm', 16), ` ${ferienDays} Tage sind wegen deiner Ferien schon auf «Nein» gesetzt. Ändern kannst du das auf der Startseite unter «Meine Ferien».`) : null,
     h('div', { class: 'card' }, h('div', { class: 'legend' },
       h('span', {}, h('b', { class: 'code-1' }, icon('check', 14)), 'Fahren – ich kann gerne fahren'),
       h('span', {}, h('b', { class: 'code-E' }, 'E'), 'Ersatz – nur wenn es mich braucht'),

@@ -133,6 +133,8 @@ async function viewDashboard() {
   openReq = o.open_requests;
   mount(shell('', body));
   const periods = o.periods;
+  const absences = await rpc('s_absences').catch(() => []);
+  const soon = absences.filter(a => a.start_date <= addDays(o.today, 45));
   const open = periods.filter(p => p.status === 'offen');
   fill(body, 
     h('div', { class: 's-head' },
@@ -153,6 +155,9 @@ async function viewDashboard() {
       h('ul', { class: 'list' }, o.gaps.map(g => h('li', {}, h('div', { class: 'when' }, fmtShort(g.date)),
         h('div', { class: 'grow' }, h('span', { class: 'pill red' }, `${g.ist} von ${g.required}`)),
         h('a', { class: 'btn ghost sm', href: '#/admin/periode/' + periodOf(periods, g.date) + '/' + g.date.slice(0, 7) }, 'Im Plan öffnen'))))) : null,
+    soon.length ? h('div', { class: 'card' }, h('h2', {}, 'Ferien in den nächsten Wochen'),
+      h('ul', { class: 'list' }, soon.map(a => h('li', {}, h('span', { class: 'chg-ic', style: { background: 'var(--cF-bg)', color: 'var(--cF)' } }, icon('calX', 17)),
+        h('div', { class: 'grow' }, h('b', {}, a.driver), h('div', { class: 'small muted' }, `${fmtDate(a.start_date)} – ${fmtDate(a.end_date)}${a.note ? ' · ' + a.note : ''}`)))))) : null,
     h('h2', { style: { marginTop: '1.2rem' } }, 'Perioden'),
     h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Periode'), h('th', {}, 'Status'), h('th', {}, 'Rücklauf'), h('th', {}, 'Offene Lücken'), h('th', {}, 'Stand'))),
@@ -344,6 +349,8 @@ function drawPeriod(body) {
     p.status === 'offen' ? h('div', { class: 'banner warn' },
       icon('megaphone', 17), ` Die Umfrage ist offen: ${submitted.length} von ${activeDrivers.length} haben eingetragen.`,
       missing.length ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Noch nicht eingetragen: ', missing.map(x => x.name).join(', ')) : null,
+      missing.length ? h('div', { style: { marginTop: '.5rem' } }, h('button', { class: 'btn sm', onclick: e => remindModal(p, e.currentTarget) }, icon('bell', 15), 'Erinnerung senden')) : null,
+      h('div', { class: 'small', style: { marginTop: '.3rem' } }, p.deadline ? `Automatische Erinnerung per Push: 3 Tage vor Eintragungsschluss (${fmtDate(addDays(p.deadline, -3))}) an alle, die noch nichts eingetragen haben.` : 'Ohne Eintragungsschluss gibt es keine automatische Erinnerung.'),
       h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Wer telefonisch meldet: unter «Verfügbarkeit» direkt in die Tabelle eintragen.')) : null,
     h('details', { class: 'banner info', open: window.innerWidth > 1300 && !sessionStorage.getItem('mzd_help_closed') ? true : null,
         ontoggle: e => { try { e.target.open ? sessionStorage.removeItem('mzd_help_closed') : sessionStorage.setItem('mzd_help_closed', '1'); } catch { } } },
@@ -477,11 +484,13 @@ async function viewRequests() {
   const card = r => {
     const isOpen = r.status === 'offen';
     const answer = h('input', { type: 'text', placeholder: 'Antwort an die Fahrerin / den Fahrer (freiwillig)' });
-    const after = r.kind === 'abmelden' ? r.ist - (r.plan === '1' ? 1 : 0) : r.ist + 1;
+    const swap = r.kind === 'tausch', taken = swap && r.taker_id;
+    const after = r.kind === 'zusatz' ? r.ist + 1 : taken ? r.ist : r.ist - (r.plan === '1' ? 1 : 0);
     return h('div', { class: 'card req-card', style: { opacity: isOpen ? 1 : .7 } },
       h('div', {},
         h('div', { class: 'who' }, r.driver, ' · ', fmtFull(r.date)),
-        h('div', {}, r.kind === 'abmelden' ? h('span', { class: 'pill red' }, 'kann nicht – ' + (reasonTxt[r.reason] || '')) : h('span', { class: 'pill green' }, 'kann zusätzlich fahren'),
+        h('div', {}, swap ? h('span', { class: 'pill blue' }, icon('swap', 12), taken ? ` Tausch: ${r.taker} übernimmt` : ' gibt Einsatz ab – noch niemand übernimmt')
+          : r.kind === 'abmelden' ? h('span', { class: 'pill red' }, 'kann nicht – ' + (r.auto ? 'Ferien' : reasonTxt[r.reason] || '')) : h('span', { class: 'pill green' }, 'kann zusätzlich fahren'),
           ' ', h('span', { class: 'small muted' }, `eingegangen ${fmtStamp(r.created_at)}`)),
         r.message ? h('p', { style: { margin: '.5rem 0 0' } }, '«' + r.message + '»') : null,
         h('a', { class: 'btn ghost sm', style: { marginTop: '.3rem', marginLeft: '-.6rem' }, href: '#/admin/nachrichten/' + r.driver_id }, icon('chat', 15), 'Nachricht an ' + r.driver),
@@ -489,7 +498,10 @@ async function viewRequests() {
       h('div', { style: { textAlign: 'right' } },
         h('div', { class: 'small muted' }, 'Besetzung'),
         h('div', { class: after < r.required ? 'count-low' : 'count-ok', style: { fontSize: '1.3rem' } }, isOpen ? `${r.ist} → ${after} / ${r.required}` : `${r.ist} / ${r.required}`)),
-      isOpen && r.kind === 'abmelden' ? h('div', { class: 'ersatz-list' },
+      isOpen && taken ? h('div', { class: 'ersatz-list swap-box' }, h('div', { class: 'swap-line' },
+          h('b', {}, r.driver), icon('arrowRight', 18), h('b', {}, r.taker)),
+          h('div', { class: 'small muted' }, `${r.taker} hat am ${fmtStamp(r.taken_at)} zugesagt. Mit «Tausch bestätigen» wird ${r.driver} auf F und ${r.taker} auf 1 gesetzt.`)) : null,
+      isOpen && (r.kind === 'abmelden' || (swap && !taken)) ? h('div', { class: 'ersatz-list' },
         h('b', { class: 'small' }, 'Mögliche Ersatzleute an diesem Tag'),
         r.ersatz.length ? h('ul', { class: 'list' }, r.ersatz.map(x => h('li', {},
           h('span', { class: 'grow' }, x.name, ' ', x.code === 'E' ? h('span', { class: 'pill blue' }, 'als Ersatz eingeteilt') : h('span', { class: 'pill green' }, 'hat «' + WISH_LABEL[x.wish] + '» angegeben')),
@@ -500,14 +512,15 @@ async function viewRequests() {
           } }, 'Einteilen')))) : h('p', { class: 'small muted', style: { margin: '.3rem 0 0' } }, 'Niemand hat für diesen Tag «kann» oder «Ersatz» angegeben.')) : null,
       isOpen ? h('div', { style: { gridColumn: '1 / -1' } }, h('div', { class: 'row' }, h('div', { class: 'grow' }, answer),
         h('button', { class: 'btn danger light', onclick: async e => { await busy(e.target, () => rpc('s_handle_request', { p_id: r.id, p_accept: false, p_answer: answer.value })); toast('Abgelehnt'); viewRequests(); } }, 'Ablehnen'),
-        h('button', { class: 'btn', onclick: async e => { await busy(e.target, () => rpc('s_handle_request', { p_id: r.id, p_accept: true, p_answer: answer.value })); toast(r.kind === 'abmelden' ? 'Bestätigt – im Plan auf «' + (r.reason === 'krank' ? 'K' : 'F') + '» gesetzt' : 'Bestätigt – im Plan eingeteilt'); viewRequests(); } },
-          r.kind === 'abmelden' ? 'Bestätigen (abmelden)' : 'Bestätigen (einteilen)'))) : null);
+        h('button', { class: 'btn' + (taken ? ' green' : ''), onclick: async e => { await busy(e.target, () => rpc('s_handle_request', { p_id: r.id, p_accept: true, p_answer: answer.value }));
+          toast(taken ? `Tausch bestätigt – ${r.taker} fährt am ${fmtShort(r.date)}` : r.kind === 'zusatz' ? 'Bestätigt – im Plan eingeteilt' : 'Bestätigt – im Plan auf «' + (r.reason === 'krank' ? 'K' : 'F') + '» gesetzt'); viewRequests(); } },
+          taken ? 'Tausch bestätigen' : r.kind === 'zusatz' ? 'Bestätigen (einteilen)' : 'Bestätigen (abmelden)'))) : null);
   };
   const open = list.filter(r => r.status === 'offen');
   const done = list.filter(r => r.status !== 'offen');
   fill(body, 
     h('div', { class: 's-head' }, h('h1', {}, 'Anfragen')),
-    h('p', { class: 'muted' }, 'Fahrerinnen und Fahrer melden hier, wenn sie an einem eingeteilten Tag nicht können oder zusätzlich fahren möchten. Erst mit deiner Bestätigung ändert sich der Plan.'),
+    h('p', { class: 'muted' }, 'Fahrerinnen und Fahrer melden hier, wenn sie an einem eingeteilten Tag nicht können, zusätzlich fahren möchten oder einen Einsatz tauschen. Erst mit deiner Bestätigung ändert sich der Plan.'),
     open.length ? open.map(card) : h('div', { class: 'card empty' }, icon('checkCircle', 28, 'big-ic'), h('div', {}, 'Keine offenen Anfragen.')),
     done.length ? [h('h2', { style: { marginTop: '1.5rem' } }, 'Erledigt (letzte 14 Tage)'), done.map(card)] : null);
 }
@@ -529,6 +542,7 @@ async function viewDrivers() {
         h('td', { class: 'small' }, x.locked ? h('span', { class: 'pill red' }, 'gesperrt') : x.has_pin ? (x.last_login ? 'zuletzt ' + fmtDate(x.last_login) : h('span', { class: 'muted' }, 'noch nie angemeldet')) : h('span', { class: 'pill amber' }, 'kein PIN')),
         h('td', { class: 'nowrap' },
           h('a', { class: 'btn ghost sm', href: '#/admin/nachrichten/' + x.id, title: 'Nachricht schreiben' }, icon('chat', 16)),
+          h('button', { class: 'btn ghost sm', onclick: () => absenceModal(x), title: 'Ferien / Abwesenheiten' }, icon('calX', 16), 'Ferien'),
           h('button', { class: 'btn ghost sm', onclick: () => resetPin(x) }, 'PIN neu'),
           isAdmin() ? h('button', { class: 'btn ghost sm', onclick: () => driverModal(x) }, 'Bearbeiten') : null)))))),
     h('p', { class: 'small muted', style: { marginTop: '1rem' } }, 'Link für die Fahrerinnen und Fahrer: ', h('b', {}, location.origin + location.pathname)));
@@ -870,4 +884,54 @@ function backupCard(last) {
     h('div', { class: 'stat', style: { fontSize: '1.4rem', color: due ? 'var(--amber)' : 'var(--c1)' } }, last ? fmtDate(last) : 'noch nie'),
     h('div', { class: 'small muted', style: { marginBottom: '.5rem' } }, due ? 'Bitte eine Sicherung herunterladen (monatlich empfohlen).' : days === 0 ? 'heute' : days === 1 ? 'gestern' : `vor ${days} Tagen`),
     h('button', { class: 'btn sm' + (due ? '' : ' light'), onclick: async e => { await makeBackup(e.currentTarget); viewDashboard(); } }, icon('database', 16), 'Sicherung herunterladen'));
+}
+
+// ---------------- Ferien (Büro) ----------------
+async function absenceModal(x) {
+  const listBox = h('div', {}, loading());
+  const from = h('input', { type: 'date', min: todayIso() }), to = h('input', { type: 'date', min: todayIso() }), note = h('input', { type: 'text', placeholder: 'z. B. Ferien Tessin (freiwillig)' });
+  from.onchange = () => { to.min = from.value; if (!to.value || to.value < from.value) to.value = from.value; };
+  const load = async () => {
+    const list = await rpc('s_absences', { p_driver: x.id });
+    fill(listBox, list.length ? h('ul', { class: 'list' }, list.map(a => h('li', {},
+      h('div', { class: 'grow' }, h('b', {}, `${fmtDate(a.start_date)} – ${fmtDate(a.end_date)}`), h('div', { class: 'small muted' }, [a.note, a.created_by ? 'eingetragen von ' + a.created_by : null].filter(Boolean).join(' · '))),
+      h('button', { class: 'btn ghost sm', onclick: async e => {
+        if (!await confirmBox('Ferien löschen?', 'Die Tage werden in den Plänen wieder freigegeben (aus F wird leer).', 'Löschen', { danger: true })) return;
+        await busy(e.target, () => rpc('s_delete_absence', { p_id: a.id })); toast('Gelöscht'); load();
+      } }, 'Löschen'))))
+      : h('p', { class: 'muted small' }, 'Keine Ferien eingetragen.'));
+  };
+  const m = modal([
+    h('h2', {}, `Ferien von ${x.display_name}`),
+    listBox,
+    h('hr', { style: { border: 0, borderTop: '1px solid var(--line)', margin: '1rem 0' } }),
+    h('div', { class: 'row' }, h('div', { class: 'field grow' }, h('label', {}, 'Von'), from), h('div', { class: 'field grow' }, h('label', {}, 'Bis'), to)),
+    h('div', { class: 'field' }, h('label', {}, 'Notiz'), note),
+    h('p', { class: 'small muted' }, 'Die Tage werden in allen Plänen auf F gesetzt, auch in Perioden, die erst später eröffnet werden. Ist die Person in einem veröffentlichten Plan schon eingeteilt, entsteht dafür eine Anfrage, damit du Ersatz suchen kannst.'),
+    h('div', { class: 'actions' }, h('button', { class: 'btn light', onclick: () => m.close() }, 'Schliessen'),
+      h('button', { class: 'btn primary', onclick: async e => {
+        if (!from.value) return toast('Bitte Datum wählen', true);
+        const r = await busy(e.target, () => rpc('s_add_absence', { p_driver: x.id, p_start: from.value, p_end: to.value || from.value, p_note: note.value }));
+        toast(r.conflicts ? `Eingetragen – ${r.conflicts} Einsätze brauchen Ersatz (siehe Anfragen)` : 'Ferien eingetragen');
+        from.value = to.value = note.value = ''; load();
+      } }, 'Ferien eintragen')),
+  ]);
+  load();
+}
+
+// ---------------- Erinnerung an die Umfrage ----------------
+async function remindModal(p, btn) {
+  const list = await busy(btn, () => rpc('s_missing', { p_period: p.id }));
+  const withPush = list.filter(x => x.push), without = list.filter(x => !x.push);
+  const m = modal([
+    h('h2', {}, 'Erinnerung senden'),
+    h('p', {}, `${list.length} Personen haben für «${p.title}» noch nichts eingetragen.`),
+    withPush.length ? h('p', { class: 'small' }, h('b', {}, 'Bekommen eine Push-Nachricht: '), withPush.map(x => x.name + (x.reminded_at ? ` (zuletzt ${fmtDate(x.reminded_at)})` : '')).join(', ')) : null,
+    without.length ? h('div', { class: 'banner warn small' }, h('b', {}, 'Ohne Push-Nachrichten: '), without.map(x => x.name).join(', '), h('div', {}, 'Diese Personen bitte anrufen oder ihnen unter «Nachrichten» schreiben.')) : null,
+    h('div', { class: 'actions' }, h('button', { class: 'btn light', onclick: () => m.close() }, 'Abbrechen'),
+      withPush.length ? h('button', { class: 'btn primary', onclick: async e => {
+        const r = await busy(e.target, () => rpc('s_remind', { p_period: p.id }));
+        m.close(); toast(`Erinnerung an ${r.with_push} Person${r.with_push === 1 ? '' : 'en'} gesendet`);
+      } }, icon('bell', 16), 'Jetzt senden') : null),
+  ]);
 }
