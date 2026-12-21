@@ -7,6 +7,7 @@ import { planTable, key, monthsOf } from './plan-table.js';
 import { installHint, installNow, isStandalone } from './install.js';
 import { icon } from './icons.js';
 import { pushCard, pushHint } from './push.js';
+import { themeControl } from './theme.js';
 
 
 function shell(active, ...content) {
@@ -457,6 +458,8 @@ export function viewKonto() {
   mount(shell('konto',
     h('h1', { class: 'd-hello' }, driver.name),
     pushCard('driver'),
+    h('div', { class: 'card' }, h('h2', {}, 'Darstellung'),
+      h('p', { class: 'small muted' }, 'Hell, dunkel oder automatisch wie dein Handy.'), themeControl()),
     h('div', { class: 'card' },
       h('h2', {}, 'Kalender'),
       h('p', { class: 'muted' }, 'Lade alle deine geplanten Einsätze als Kalendereinträge herunter (jeweils 11–13 Uhr mit Erinnerung eine Stunde vorher). Nach Planänderungen einfach nochmals laden: bestehende Einträge werden ersetzt.'),

@@ -5,6 +5,8 @@ import { staffRoute, passwordRecoveryModal, resetStaff } from './staff.js';
 import { viewPrint } from './print.js';
 import { viewInstall } from './install.js';
 import { registerSW } from './push.js';
+import { applyTheme } from './theme.js';
+applyTheme();
 import { toast, errText, pageSize } from './ui.js';
 
 let recovering = false;

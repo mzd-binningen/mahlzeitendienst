@@ -4,6 +4,7 @@ import { h, fill, mount, toast, errText, modal, confirmBox, busy, d, iso, todayI
 import { sb, rpc } from './api.js';
 import { planTable, key, istCount, monthsOf } from './plan-table.js';
 import { icon } from './icons.js';
+import { themeButton, themeControl } from './theme.js';
 import { renderBubbles } from './driver.js';
 import { pushCard } from './push.js';
 
@@ -32,7 +33,7 @@ export async function staffRoute(parts) {
     case 'periode': return viewPeriod(arg, arg2);
     case 'anfragen': return viewRequests();
     case 'fahrer': return viewDrivers();
-    case 'abrechnung': return viewBilling(arg);
+    case 'abrechnung': return viewBilling(arg, arg2);
     case 'einstellungen': return isAdmin() ? viewSettings() : viewDashboard();
     default: return viewDashboard();
   }
@@ -115,9 +116,9 @@ function shell(active, ...content) {
       brand('', '#/admin'),
       h('nav', {}, items.map(i => link(i))),
       h('div', { class: 'who' }, h('b', {}, me.name || me.email), h('div', { class: 'small' }, me.role === 'admin' ? 'Admin' : 'Zentrale Dienste'),
-        h('button', { onclick: logout }, icon('logout', 15), ' Abmelden'))),
+        h('div', { class: 'row', style: { gap: '.4rem', marginTop: '.5rem' } }, h('button', { onclick: logout }, icon('logout', 15), ' Abmelden'), themeButton()))),
     h('div', { style: { minWidth: 0 } },
-      h('nav', { class: 'mobile-nav' }, brand('', '#/admin'), items.map(i => link(i, true)), h('a', { class: 'nav', href: 'javascript:void 0', onclick: logout }, icon('logout', 18), 'Abmelden')),
+      h('nav', { class: 'mobile-nav' }, brand('', '#/admin'), items.map(i => link(i, true)), themeButton('nav'), h('a', { class: 'nav', href: 'javascript:void 0', onclick: logout }, icon('logout', 18), 'Abmelden')),
       h('main', { class: 's-main' }, ...content)));
 }
 async function logout() { await sb.auth.signOut(); me = null; location.hash = '#/admin'; viewLogin(); }
@@ -144,6 +145,7 @@ async function viewDashboard() {
       h('div', { class: 'card' },
         h('div', { class: 'kicker' }, 'Lücken nächste 3 Wochen'), h('div', { class: 'stat', style: { color: o.gaps.length ? 'var(--warn)' : 'var(--c1)' } }, o.gaps.length),
         h('div', { class: 'small muted' }, o.gaps.length ? o.gaps.slice(0, 4).map(g => `${fmtShort(g.date)} (${g.ist}/${g.required})`).join(' · ') : 'alle Tage besetzt')),
+      isAdmin() ? backupCard(o.last_backup_at) : null,
       ...open.map(p => h('a', { class: 'card', href: '#/admin/periode/' + p.id, style: { textDecoration: 'none', color: 'inherit' } },
         h('div', { class: 'kicker' }, 'Rücklauf ' + p.title), h('div', { class: 'stat' }, `${p.submitted}/${o.active_drivers}`),
         h('div', { class: 'small muted' }, p.deadline ? 'Eintragen bis ' + fmtDate(p.deadline) : 'haben eingetragen')))),
@@ -156,7 +158,7 @@ async function viewDashboard() {
       h('thead', {}, h('tr', {}, h('th', {}, 'Periode'), h('th', {}, 'Status'), h('th', {}, 'Rücklauf'), h('th', {}, 'Offene Lücken'), h('th', {}, 'Stand'))),
       h('tbody', {}, periods.length ? periods.map(p => h('tr', { class: 'click', onclick: () => (location.hash = '#/admin/periode/' + p.id) },
         h('td', {}, h('b', {}, p.title), h('div', { class: 'small muted' }, `${fmtDate(p.start_date)} – ${fmtDate(p.end_date)}`)),
-        h('td', {}, statusPill(p.status)),
+        h('td', {}, p.billed_at ? h('span', { class: 'status abgerechnet' }, icon('checkCircle', 13), ' Abgerechnet') : statusPill(p.status)),
         h('td', {}, p.status === 'offen' || p.status === 'planung' ? `${p.submitted} / ${o.active_drivers}` : '–'),
         h('td', {}, p.missing ? h('span', { class: 'pill red' }, p.missing) : h('span', { class: 'pill green' }, '0')),
         h('td', { class: 'small' }, p.status === 'veroeffentlicht' ? `Version ${p.version} · ${fmtStamp(p.changed_at)}` : '')))
@@ -214,6 +216,7 @@ async function loadPeriod(id) {
   st.data = data;
   st.cells = new Map(data.cells.map(c => [key(c.t, c.d), { w: c.w, p: c.p, n: c.n }]));
   st.reqs = new Set(data.requests.map(r => key(r.date, r.driver_id)));
+  st.billed = await rpc('s_period_billed', { p_period: id }).catch(() => null);
 }
 
 function drawPeriod(body) {
@@ -336,7 +339,8 @@ function drawPeriod(body) {
           p.status === 'veroeffentlicht' ? 'Der Plan ist dann für die Fahrer nicht mehr sichtbar.' : null) }, icon('undo', 16), 'Zurück') : null,
         next ? h('button', { class: 'btn' + (next[0] === 'veroeffentlicht' ? ' green' : ''), onclick: () => doStatus(...next) }, icon({ offen: 'megaphone', planung: 'lock', veroeffentlicht: 'send' }[next[0]], 18), next[1]) : null)),
     h('div', { class: 'stepper' }, steps.map((s, i) => h('div', { class: 'st ' + (i < cur ? 'done' : i === cur ? 'now' : '') }, h('span', { class: 'num' }, i < cur ? icon('check', 13) : i + 1), STATUS[s]))),
-    live ? h('div', { class: 'banner live' }, icon('checkCircle', 17), ' Dieser Plan ist veröffentlicht. Jede Änderung ist sofort für alle Fahrer sichtbar und wird protokolliert.') : null,
+    st.billed ? h('div', { class: 'banner info' }, icon('wallet', 17), ` Dieser Plan ist abgerechnet (${fmtStamp(st.billed)}). Änderungen sind weiterhin möglich, werden aber in der Abrechnung als «nach der Abrechnung geändert» angezeigt.`)
+      : live ? h('div', { class: 'banner live' }, icon('checkCircle', 17), ' Dieser Plan ist veröffentlicht. Jede Änderung ist sofort für alle Fahrer sichtbar und wird protokolliert.') : null,
     p.status === 'offen' ? h('div', { class: 'banner warn' },
       icon('megaphone', 17), ` Die Umfrage ist offen: ${submitted.length} von ${activeDrivers.length} haben eingetragen.`,
       missing.length ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, 'Noch nicht eingetragen: ', missing.map(x => x.name).join(', ')) : null,
@@ -568,55 +572,148 @@ function driverModal(x) {
 
 // ---------------- Abrechnung ----------------
 const chf = n => 'CHF\u00a0' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, '’');
-async function viewBilling(yearArg) {
+async function viewBilling(yearArg, blockArg) {
   const year = +(yearArg || new Date().getFullYear());
   const body = h('div', {}, loading());
   mount(shell('abrechnung', body));
-  let b;
-  try { b = await rpc('s_billing', { p_year: year }); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
+  let b, runs, settings;
+  try { [b, runs, settings] = await Promise.all([rpc('s_billing', { p_year: year }), rpc('s_billings'), rpc('s_settings')]); }
+  catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
   const rate = +b.rate || 10;
+  const N = [1, 2, 3, 4, 6, 12].includes(+settings.billing_months) ? +settings.billing_months : 2;
   const cnt = new Map(b.counts.map(c => [c.d + '|' + c.m, c.n]));
   const rows = b.drivers.filter(x => x.billable && (x.active || b.counts.some(c => c.d === x.id)));
   const others = b.drivers.filter(x => !x.billable && b.counts.some(c => c.d === x.id));
-  const pairs = [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12]];
   const tot = (id, ms) => ms.reduce((s, m) => s + (cnt.get(id + '|' + m) || 0), 0);
-  const all12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  const pairSel = h('select', { style: { width: 'auto' } }, h('option', { value: 'jahr' }, 'Ganzes Jahr'),
-    pairs.map(([a, c], i) => h('option', { value: i }, `${MONTHS[a - 1]} – ${MONTHS[c - 1]}`)));
-  const tableBox = h('div', { class: 'tbl-wrap' });
+  const pad = n => String(n).padStart(2, '0');
+  const lastDay = m => iso(new Date(year, m, 0));
+  // Abrechnungszeiträume des Jahres, z. B. bei 2 Monaten: Jan–Feb, Mär–Apr, …
+  const blocks = [];
+  for (let m = 1; m <= 12; m += N) {
+    const ms = Array.from({ length: N }, (_, i) => m + i);
+    const start = `${year}-${pad(m)}-01`, end = lastDay(m + N - 1);
+    const run = runs.find(r => r.start_date <= end && r.end_date >= start);
+    blocks.push({ ms, start, end, run, label: N === 12 ? `Ganzes Jahr ${year}` : N === 1 ? MONTHS[m - 1] : `${MONTHS[m - 1].slice(0, 3)} – ${MONTHS[m + N - 2].slice(0, 3)}` });
+  }
+  const today = todayIso();
+  let sel = blockArg !== undefined && blocks[+blockArg] ? +blockArg
+    : Math.max(0, blocks.findIndex(x => !x.run && x.end < today) >= 0 ? blocks.findIndex(x => !x.run && x.end < today) : blocks.findIndex(x => x.start <= today && x.end >= today));
+  if (sel < 0) sel = 0;
+  const box = h('div');
+
   const draw = () => {
-    const ms = pairSel.value === 'jahr' ? all12 : pairs[+pairSel.value];
+    const bl = blocks[sel];
+    const ms = bl.ms;
     const sumCol = m => rows.reduce((s, x) => s + (cnt.get(x.id + '|' + m) || 0), 0);
-    fill(tableBox, h('table', { class: 'tbl' },
+    const total = rows.reduce((s, x) => s + tot(x.id, ms), 0);
+    const chips = h('div', { class: 'chips', style: { marginBottom: '.9rem' } }, blocks.map((x, i) =>
+      h('button', { class: 'chip bill-chip' + (i === sel ? ' on' : '') + (x.run ? ' billed' : ''), onclick: () => { sel = i; draw(); } },
+        x.run ? icon('check', 14) : null, ' ', x.label)));
+    let status;
+    if (bl.run) {
+      status = h('div', { class: 'banner live' }, icon('checkCircle', 17),
+        ` Abgerechnet am ${fmtStamp(bl.run.created_at)}${bl.run.created_by ? ' von ' + bl.run.created_by : ''}: ${bl.run.trips} Fahrten, ${chf(+bl.run.amount)}` +
+        (bl.run.start_date !== bl.start || bl.run.end_date !== bl.end ? ` (Zeitraum ${fmtDate(bl.run.start_date)} – ${fmtDate(bl.run.end_date)})` : ''),
+        +bl.run.changed_after ? h('div', { class: 'small', style: { marginTop: '.35rem', color: 'var(--warn)', fontWeight: 650 } },
+          icon('alertTri', 15), ` Nach der Abrechnung wurden ${bl.run.changed_after} Einsätze in diesem Zeitraum geändert. Die Tabelle zeigt den aktuellen Stand.`) : null,
+        isAdmin() ? h('div', { style: { marginTop: '.5rem' } }, h('button', { class: 'btn ghost sm', onclick: async () => {
+          if (!await confirmBox('Abrechnung rückgängig machen?', 'Der Zeitraum gilt danach wieder als nicht abgerechnet.', 'Rückgängig', { danger: true })) return;
+          await busy(null, () => rpc('a_unbill', { p_id: bl.run.id })); toast('Rückgängig gemacht'); viewBilling(year, sel);
+        } }, icon('undo', 15), 'Rückgängig machen')) : null);
+    } else {
+      const notOver = bl.end >= today;
+      const notPublished = !b.published_until || b.published_until < bl.end;
+      status = h('div', { class: 'banner ' + (notOver ? 'warn' : 'info') },
+        notOver ? 'Dieser Zeitraum ist noch nicht vorbei.' : 'Dieser Zeitraum ist noch nicht abgerechnet.',
+        notPublished ? ' Ein Teil der Pläne ist noch nicht veröffentlicht.' : '',
+        isAdmin() ? h('div', { style: { marginTop: '.5rem' } }, h('button', { class: 'btn green sm', onclick: async () => {
+          if (!await confirmBox(`${bl.label} ${year} als abgerechnet markieren?`,
+            `${total} Fahrten, ${chf(total * rate)}. Die Zahlen werden festgehalten, und die Pläne in diesem Zeitraum erhalten den Status «Abgerechnet».` +
+            (notOver ? ' Achtung: Der Zeitraum ist noch nicht vorbei.' : ''), 'Als abgerechnet markieren')) return;
+          await busy(null, () => rpc('a_bill', { p_start: bl.start, p_end: bl.end })); toast('Als abgerechnet markiert'); viewBilling(year, sel);
+        } }, icon('checkCircle', 16), 'Als abgerechnet markieren')) : null);
+    }
+    const table = h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Fahrer'), ms.map(m => h('th', { class: 'num' }, MONTHS[m - 1].slice(0, 3))), h('th', { class: 'num' }, 'Fahrten'), h('th', { class: 'num' }, 'Vergütung'))),
-      h('tbody', {}, rows.map(x => h('tr', {}, h('td', {}, h('b', {}, x.name), h('div', { class: 'small muted' }, x.full_name)),
+      h('tbody', {}, rows.map(x => h('tr', {}, h('td', {}, h('b', {}, x.full_name || x.name)),
         ms.map(m => h('td', { class: 'num' }, cnt.get(x.id + '|' + m) || '')),
         h('td', { class: 'num' }, h('b', {}, tot(x.id, ms))), h('td', { class: 'num' }, chf(tot(x.id, ms) * rate))))),
       h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), ms.map(m => h('td', { class: 'num' }, sumCol(m))),
-        h('td', { class: 'num' }, rows.reduce((s, x) => s + tot(x.id, ms), 0)),
-        h('td', { class: 'num' }, chf(rows.reduce((s, x) => s + tot(x.id, ms), 0) * rate))))));
+        h('td', { class: 'num' }, total), h('td', { class: 'num' }, chf(total * rate))))));
+    fill(box, chips, status, table,
+      others.length ? h('p', { class: 'small muted', style: { marginTop: '.8rem' } }, 'Nicht abgerechnet: ', others.map(x => `${x.name} (${tot(x.id, ms)} Fahrten)`).join(', ')) : null);
   };
-  pairSel.onchange = draw;
+
   const exportXlsx = async () => {
-    if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
-    const ms = pairSel.value === 'jahr' ? all12 : pairs[+pairSel.value];
-    const head = ['Name im Plan', 'Vorname Nachname', ...ms.map(m => MONTHS[m - 1]), 'Fahrten', 'Vergütung CHF'];
-    const data = rows.map(x => [x.name, x.full_name, ...ms.map(m => cnt.get(x.id + '|' + m) || 0), tot(x.id, ms), tot(x.id, ms) * rate]);
-    data.push(['Total', '', ...ms.map(m => rows.reduce((s, x) => s + (cnt.get(x.id + '|' + m) || 0), 0)), rows.reduce((s, x) => s + tot(x.id, ms), 0), rows.reduce((s, x) => s + tot(x.id, ms), 0) * rate]);
-    const ws = XLSX.utils.aoa_to_sheet([[`Abrechnung Mahlzeitendienst ${year}` + (pairSel.value === 'jahr' ? '' : ` – ${MONTHS[ms[0] - 1]}/${MONTHS[ms[1] - 1]}`)], [`CHF ${rate} pro Fahrt · Stand ${fmtDate(todayIso())}`], [], head, ...data]);
-    ws['!cols'] = [{ wch: 16 }, { wch: 26 }, ...ms.map(() => ({ wch: 10 })), { wch: 9 }, { wch: 14 }];
+    await loadXlsx();
+    const bl = blocks[sel], ms = bl.ms;
+    const head = ['Vorname Nachname', ...ms.map(m => MONTHS[m - 1]), 'Fahrten', 'Vergütung CHF'];
+    const data = rows.map(x => [x.full_name || x.name, ...ms.map(m => cnt.get(x.id + '|' + m) || 0), tot(x.id, ms), tot(x.id, ms) * rate]);
+    const total = rows.reduce((s, x) => s + tot(x.id, ms), 0);
+    data.push(['Total', ...ms.map(m => rows.reduce((s, x) => s + (cnt.get(x.id + '|' + m) || 0), 0)), total, total * rate]);
+    const ws = XLSX.utils.aoa_to_sheet([[`Abrechnung Mahlzeitendienst ${bl.label} ${year}`],
+      [`CHF ${rate} pro Fahrt · ${bl.run ? 'abgerechnet am ' + fmtDate(bl.run.created_at) : 'Stand ' + fmtDate(today)}`], [], head, ...data]);
+    ws['!cols'] = [{ wch: 26 }, ...ms.map(() => ({ wch: 10 })), { wch: 9 }, { wch: 14 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Abrechnung');
-    XLSX.writeFile(wb, `MZD-Abrechnung-${year}${pairSel.value === 'jahr' ? '' : '-' + String(ms[0]).padStart(2, '0') + '-' + String(ms[1]).padStart(2, '0')}.xlsx`);
+    XLSX.writeFile(wb, `MZD-Abrechnung-${year}-${pad(ms[0])}-${pad(ms[ms.length - 1])}.xlsx`);
   };
   const ySel = h('select', { style: { width: 'auto' }, onchange: e => (location.hash = '#/admin/abrechnung/' + e.target.value) },
     [year - 1, year, year + 1].map(y => h('option', { value: y, selected: y === year }, y)));
+  const nSel = h('select', { style: { width: 'auto' }, disabled: !isAdmin(), title: 'Abrechnungszeitraum',
+    onchange: async e => { await busy(null, () => rpc('a_set_setting', { p_key: 'billing_months', p_value: +e.target.value })); viewBilling(year); } },
+    [1, 2, 3, 4, 6, 12].map(n => h('option', { value: n, selected: n === N }, n === 1 ? 'monatlich' : n === 12 ? 'jährlich' : `alle ${n} Monate`)));
   draw();
-  fill(body, 
-    h('div', { class: 's-head' }, h('h1', {}, 'Abrechnung'), h('div', { class: 'row' }, ySel, pairSel, h('button', { class: 'btn green', onclick: exportXlsx }, icon('sheet', 18), 'Excel'))),
-    h('p', { class: 'muted small' }, `Gezählt werden alle Einsätze «1» im Plan · CHF ${rate} pro Fahrt · Bankverbindungen sind bewusst nicht im Online-Tool gespeichert.` +
+  fill(body,
+    h('div', { class: 's-head' }, h('h1', {}, 'Abrechnung'),
+      h('div', { class: 'row' }, ySel, h('label', { class: 'small muted' }, 'Abrechnung ', nSel), h('button', { class: 'btn green', onclick: exportXlsx }, icon('sheet', 18), 'Excel'))),
+    h('p', { class: 'muted small' }, `Gezählt werden alle Einsätze «1» · CHF ${rate} pro Fahrt · Bankverbindungen sind bewusst nicht im Tool gespeichert.` +
       (b.published_until ? ` Veröffentlichte Pläne bis ${fmtDate(b.published_until)}.` : '')),
-    tableBox,
-    others.length ? h('p', { class: 'small muted', style: { marginTop: '.8rem' } }, 'Nicht abgerechnet: ', others.map(x => `${x.name} (${tot(x.id, all12)} Fahrten)`).join(', ')) : null);
+    box);
+}
+
+async function loadXlsx() {
+  if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
+}
+
+// ---------------- Datensicherung ----------------
+async function makeBackup(btn) {
+  const data = await busy(btn, () => rpc('a_backup'));
+  await loadXlsx();
+  const wb = XLSX.utils.book_new();
+  const drivers = data.drivers;
+  const byId = new Map(drivers.map(d => [d.id, d]));
+  const cells = new Map(data.entries.map(([date, drv, w, p]) => [date + '|' + drv, { w, p }]));
+  const add = (name, rows, cols) => { const ws = XLSX.utils.aoa_to_sheet(rows); if (cols) ws['!cols'] = cols; XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31)); };
+  add('Info', [['Datensicherung MZD Einsatzplan'], ['Erstellt', fmtStamp(data.created_at)], [],
+    ['Inhalt'], ['Pro Monat ein Blatt mit dem Plan (wie das bisherige Excel).'], ['«Daten» und «Tage» enthalten alle Einträge in Rohform für eine spätere Wiederherstellung.'],
+    ['Codes: 1 Einsatz · E Ersatz · F abwesend · K krank · S Tim Studium · WK Tim WK']], [{ wch: 90 }]);
+  // Monatsblätter
+  const months = new Map();
+  for (const d of data.days) { const k = d.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(d); }
+  for (const [mk, days] of months) {
+    const used = drivers.filter(dr => dr.active || days.some(x => cells.has(x.date + '|' + dr.id)));
+    const [y, m] = mk.split('-').map(Number);
+    const rows = [[`Einsatzplan ${MONTHS[m - 1]} ${y}`], [], ['Datum', 'Tag', ...used.map(x => x.name), 'Ist', 'Soll', 'Bemerkung']];
+    for (const d of days) {
+      const dt = new Date(d.date + 'T12:00:00');
+      if (d.closed && (!d.note || d.note === 'Wochenende')) continue;
+      const codes = used.map(dr => (cells.get(d.date + '|' + dr.id) || {}).p || '');
+      rows.push([fmtDate(d.date), WD[dt.getDay()], ...codes, d.closed ? '' : codes.filter(c => c === '1').length, d.closed ? '' : d.required, d.closed ? (d.note || 'kein Dienst') : (d.note || '')]);
+    }
+    add(`${MONTHS[m - 1].slice(0, 3)} ${y}`, rows, [{ wch: 11 }, { wch: 4 }, ...used.map(() => ({ wch: 8 })), { wch: 5 }, { wch: 5 }, { wch: 16 }]);
+  }
+  add('Fahrer', [['Vorname', 'Nachname', 'Aktiv', 'Abgerechnet', 'Reihenfolge', 'Notiz', 'ID'],
+    ...drivers.map(d => [d.name, d.last_name || '', d.active ? 'ja' : 'nein', d.billable ? 'ja' : 'nein', d.sort_order, d.note || '', d.id])], [{ wch: 16 }, { wch: 16 }, { wch: 6 }, { wch: 11 }, { wch: 11 }, { wch: 36 }, { wch: 38 }]);
+  add('Perioden', [['Titel', 'Von', 'Bis', 'Status', 'Version', 'Stand', 'ID'],
+    ...data.periods.map(p => [p.title, p.start_date, p.end_date, p.status, p.version, p.changed_at ? fmtStamp(p.changed_at) : '', p.id])]);
+  add('Daten', [['Datum', 'Fahrer', 'Wunsch', 'Einsatz', 'Notiz zum Wunsch', 'Fahrer-ID'],
+    ...data.entries.map(([date, drv, w, p, n]) => [date, (byId.get(drv) || {}).name || '', w || '', p || '', n || '', drv])]);
+  add('Tage', [['Datum', 'Soll', 'Kein Dienst', 'Bemerkung', 'Perioden-ID'], ...data.days.map(d => [d.date, d.required, d.closed ? 'ja' : '', d.note || '', d.period_id])]);
+  add('Anfragen', [['Datum', 'Fahrer', 'Art', 'Grund', 'Nachricht', 'Status', 'Antwort', 'Bearbeitet von', 'Bearbeitet am', 'Eingegangen'],
+    ...data.requests.map(r => [r.date, r.driver, r.kind, r.reason || '', r.message || '', r.status, r.answer || '', r.handled_by || '', r.handled_at ? fmtStamp(r.handled_at) : '', fmtStamp(r.created_at)])]);
+  add('Änderungen', [['Datum', 'Fahrer', 'Vorher', 'Nachher', 'Von', 'Wann'], ...data.log.map(l => [l.date, l.driver, l.old || '', l.new || '', l.by || '', fmtStamp(l.at)])]);
+  XLSX.writeFile(wb, `MZD-Sicherung-${todayIso()}.xlsx`);
+  toast('Sicherung heruntergeladen');
 }
 
 // ---------------- Einstellungen (nur Admin) ----------------
@@ -626,24 +723,30 @@ async function viewSettings() {
   let s, staff;
   try { [s, staff] = await Promise.all([rpc('s_settings'), rpc('a_staff')]); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
   const inp = (k, type = 'text') => h('input', { type, value: s[k] ?? '', 'data-k': k });
-  const fields = { default_required: inp('default_required', 'number'), rate_per_trip: inp('rate_per_trip', 'number'), event_start: inp('event_start', 'time'), event_end: inp('event_end', 'time'), event_location: inp('event_location') };
+  const fields = { default_required: inp('default_required', 'number'), rate_per_trip: inp('rate_per_trip', 'number'), event_start: inp('event_start', 'time'), event_end: inp('event_end', 'time'), event_location: inp('event_location'),
+    billing_months: h('select', { 'data-k': 'billing_months' }, [1, 2, 3, 4, 6, 12].map(n => h('option', { value: n, selected: +s.billing_months === n || (!s.billing_months && n === 2) }, n === 1 ? 'monatlich' : n === 12 ? 'jährlich' : `alle ${n} Monate`))) };
   const em = h('input', { type: 'email', placeholder: 'vorname.nachname@spitex-abs.ch' });
   const nm = h('input', { type: 'text', placeholder: 'Vorname Nachname' });
   const role = h('select', {}, h('option', { value: 'zentrale' }, 'Zentrale Dienste'), h('option', { value: 'admin' }, 'Admin'));
   const roleTxt = r => r === 'admin' ? 'Admin' : 'Zentrale Dienste';
   fill(body, 
     h('div', { class: 's-head' }, h('h1', {}, 'Einstellungen')),
+    h('div', { class: 'card' }, h('h2', {}, 'Darstellung'), h('p', { class: 'small muted' }, 'Gilt für dieses Gerät. «Automatisch» folgt der Einstellung von Handy oder Computer.'), themeControl()),
+    h('div', { class: 'card' }, h('h2', {}, 'Datensicherung'),
+      h('p', { class: 'small muted' }, 'Lädt alle Pläne, Fahrer (mit Nachnamen), Anfragen und Änderungen als Excel-Datei herunter. Empfohlen: einmal pro Monat, die Datei z. B. in Teams ablegen.'),
+      h('button', { class: 'btn', onclick: e => makeBackup(e.currentTarget) }, icon('database', 18), 'Sicherung jetzt herunterladen')),
     h('div', { class: 'card' }, h('h2', {}, 'Allgemein'),
       h('div', { class: 'form-grid' },
         h('div', { class: 'field' }, h('label', {}, 'Standard: benötigte Fahrer pro Tag'), fields.default_required, h('span', { class: 'hint' }, 'Gilt für neue Perioden. Einzelne Tage im Plan anpassbar.')),
         h('div', { class: 'field' }, h('label', {}, 'Vergütung pro Fahrt (CHF)'), fields.rate_per_trip),
         h('div', { class: 'field' }, h('label', {}, 'Einsatz Beginn (Kalender)'), fields.event_start),
         h('div', { class: 'field' }, h('label', {}, 'Einsatz Ende (Kalender)'), fields.event_end),
-        h('div', { class: 'field full' }, h('label', {}, 'Ort im Kalendereintrag'), fields.event_location)),
+        h('div', { class: 'field full' }, h('label', {}, 'Ort im Kalendereintrag'), fields.event_location),
+        h('div', { class: 'field' }, h('label', {}, 'Abrechnung'), fields.billing_months, h('span', { class: 'hint' }, 'Wie viele Monate du jeweils zusammen abrechnest.'))),
       h('button', { class: 'btn', onclick: async e => {
         await busy(e.target, async () => {
           for (const [k, el] of Object.entries(fields)) {
-            const v = el.type === 'number' ? +el.value : el.value;
+            const v = el.type === 'number' || k === 'billing_months' ? +el.value : el.value;
             await rpc('a_set_setting', { p_key: k, p_value: v });
           }
         });
@@ -757,4 +860,14 @@ async function viewMessages(sel) {
 function fmtShortStamp(ts) {
   const x = new Date(ts);
   return iso(x) === todayIso() ? `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` : `${x.getDate()}.${x.getMonth() + 1}.`;
+}
+
+function backupCard(last) {
+  const days = last ? Math.floor((Date.now() - new Date(last)) / 86400000) : null;
+  const due = days === null || days > 31;
+  return h('div', { class: 'card' + (due ? ' alert' : '') },
+    h('div', { class: 'kicker' }, 'Datensicherung'),
+    h('div', { class: 'stat', style: { fontSize: '1.4rem', color: due ? 'var(--amber)' : 'var(--c1)' } }, last ? fmtDate(last) : 'noch nie'),
+    h('div', { class: 'small muted', style: { marginBottom: '.5rem' } }, due ? 'Bitte eine Sicherung herunterladen (monatlich empfohlen).' : days === 0 ? 'heute' : days === 1 ? 'gestern' : `vor ${days} Tagen`),
+    h('button', { class: 'btn sm' + (due ? '' : ' light'), onclick: async e => { await makeBackup(e.currentTarget); viewDashboard(); } }, icon('database', 16), 'Sicherung herunterladen'));
 }
