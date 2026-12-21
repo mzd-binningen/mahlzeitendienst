@@ -23,7 +23,7 @@ Codes wie im bisherigen Excel: `1` Einsatz · `E` Ersatz · `F` abwesend · `K` 
 
 - Statische Seite (HTML/CSS/JavaScript ohne Build-Schritt), gehostet auf GitHub Pages.
 - Daten in Supabase (Postgres, Region Zürich). `supabase/migrations/001_schema.sql` enthält Tabellen, Sicherheitsregeln und alle Funktionen.
-- **Datenschutz:** Alle Tabellen sind per Row Level Security gesperrt. Der Browser kann nur freigegebene Funktionen aufrufen, die selbst prüfen, wer fragt (Fahrer-Sitzung mit PIN bzw. bestätigter Spitex-Zugang). PINs und Sitzungen sind nur als Hash gespeichert. Bankverbindungen sind nicht im System.
+- **Datenschutz:** Von den Fahrerinnen und Fahrern speichert das Tool nur den Vornamen (Name im Plan) und für die Abrechnung den Nachnamen – keine Adressen, Telefonnummern oder E-Mails. Alle Tabellen sind per Row Level Security gesperrt. Der Browser kann nur freigegebene Funktionen aufrufen, die selbst prüfen, wer fragt (Fahrer-Sitzung mit PIN bzw. bestätigter Spitex-Zugang). PINs und Sitzungen sind nur als Hash gespeichert. Bankverbindungen sind nicht im System.
 - Personendaten (Startdaten, PIN-Liste) liegen **nicht** in diesem Repository (`private/` ist ausgeschlossen).
 - `js/config.js` enthält nur die öffentliche Projekt-URL und den «publishable key».
 

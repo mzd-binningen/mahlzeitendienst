@@ -480,7 +480,7 @@ async function viewRequests() {
         h('div', {}, r.kind === 'abmelden' ? h('span', { class: 'pill red' }, 'kann nicht – ' + (reasonTxt[r.reason] || '')) : h('span', { class: 'pill green' }, 'kann zusätzlich fahren'),
           ' ', h('span', { class: 'small muted' }, `eingegangen ${fmtStamp(r.created_at)}`)),
         r.message ? h('p', { style: { margin: '.5rem 0 0' } }, '«' + r.message + '»') : null,
-        r.phone ? h('div', { class: 'small', style: { marginTop: '.3rem' } }, icon('phone', 14), ' ', h('a', { href: 'tel:' + r.phone.replace(/\s/g, '') }, r.phone)) : null,
+        h('a', { class: 'btn ghost sm', style: { marginTop: '.3rem', marginLeft: '-.6rem' }, href: '#/admin/nachrichten/' + r.driver_id }, icon('chat', 15), 'Nachricht an ' + r.driver),
         !isOpen ? h('div', { class: 'small muted', style: { marginTop: '.4rem' } }, `${r.status === 'angenommen' ? 'Bestätigt' : r.status === 'abgelehnt' ? 'Abgelehnt' : 'Zurückgezogen'}${r.handled_by ? ' von ' + r.handled_by : ''} ${fmtStamp(r.handled_at)}${r.answer ? ' · «' + r.answer + '»' : ''}`) : null),
       h('div', { style: { textAlign: 'right' } },
         h('div', { class: 'small muted' }, 'Besetzung'),
@@ -489,7 +489,7 @@ async function viewRequests() {
         h('b', { class: 'small' }, 'Mögliche Ersatzleute an diesem Tag'),
         r.ersatz.length ? h('ul', { class: 'list' }, r.ersatz.map(x => h('li', {},
           h('span', { class: 'grow' }, x.name, ' ', x.code === 'E' ? h('span', { class: 'pill blue' }, 'als Ersatz eingeteilt') : h('span', { class: 'pill green' }, 'hat «' + WISH_LABEL[x.wish] + '» angegeben')),
-          x.phone ? h('a', { href: 'tel:' + x.phone.replace(/\s/g, ''), class: 'small' }, x.phone) : null,
+          h('a', { class: 'btn ghost sm', href: '#/admin/nachrichten/' + x.id, title: 'Nachricht an ' + x.name }, icon('chat', 15)),
           h('button', { class: 'btn light sm', onclick: async e => {
             await busy(e.target, () => rpc('s_set_cells', { p_cells: [{ d: x.id, t: r.date, p: '1' }] }));
             toast(`${x.name} ist am ${fmtShort(r.date)} eingeteilt`); e.target.replaceWith(h('span', { class: 'pill green' }, icon('check', 12), ' eingeteilt'));
@@ -514,17 +514,14 @@ async function viewDrivers() {
   mount(shell('fahrer', body));
   let list;
   try { list = await rpc('s_drivers'); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
-  const tel = v => v ? h('a', { href: 'tel:' + v.replace(/\s/g, '') }, v) : '';
   fill(body, 
     h('div', { class: 's-head' }, h('h1', {}, 'Fahrerinnen & Fahrer'),
       isAdmin() ? h('button', { class: 'btn', onclick: () => driverModal({ active: true, billable: true }) }, icon('userPlus', 18), 'Neue Person') : null),
     h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Im Plan'), h('th', {}, 'Name'), h('th', {}, 'Handy'), h('th', {}, 'Telefon'), h('th', {}, 'E-Mail'), h('th', {}, 'Zugang'), h('th', {}, ''))),
+      h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Notiz'), h('th', {}, 'Zugang'), h('th', {}, ''))),
       h('tbody', {}, list.map(x => h('tr', { class: x.active ? '' : 'inactive' },
         h('td', {}, h('b', {}, x.display_name), x.billable ? null : h('div', { class: 'small muted' }, 'nicht abgerechnet'), x.active ? null : h('div', { class: 'small' }, 'inaktiv')),
-        h('td', {}, `${x.first_name || ''} ${x.last_name || ''}`, x.note ? h('div', { class: 'small muted' }, x.note) : null),
-        h('td', { class: 'nowrap' }, tel(x.mobile)), h('td', { class: 'nowrap' }, tel(x.phone)),
-        h('td', { class: 'small' }, x.email ? h('a', { href: 'mailto:' + x.email }, x.email) : ''),
+        h('td', { class: 'small muted' }, x.note || ''),
         h('td', { class: 'small' }, x.locked ? h('span', { class: 'pill red' }, 'gesperrt') : x.has_pin ? (x.last_login ? 'zuletzt ' + fmtDate(x.last_login) : h('span', { class: 'muted' }, 'noch nie angemeldet')) : h('span', { class: 'pill amber' }, 'kein PIN')),
         h('td', { class: 'nowrap' },
           h('a', { class: 'btn ghost sm', href: '#/admin/nachrichten/' + x.id, title: 'Nachricht schreiben' }, icon('chat', 16)),
@@ -551,12 +548,11 @@ function driverModal(x) {
   const billable = h('input', { type: 'checkbox', checked: x.billable !== false });
   const m = modal([h('h2', {}, x.id ? x.display_name + ' bearbeiten' : 'Neue Fahrerin / neuer Fahrer'),
     h('div', { class: 'form-grid' },
-      field('display_name', 'Name im Plan (kurz, z. B. «Markus 1»)', 'text', true),
-      field('first_name', 'Vorname'), field('last_name', 'Nachname'),
-      field('street', 'Strasse & Nr.'), field('zip_city', 'PLZ & Ort'),
-      field('mobile', 'Handy', 'tel'), field('phone', 'Telefon', 'tel'),
-      field('email', 'E-Mail', 'email', true), field('note', 'Notiz', 'text', true),
-      field('sort_order', 'Reihenfolge im Plan', 'number')),
+      field('display_name', 'Vorname (so erscheint die Person überall, z. B. «Markus 1»)', 'text', true),
+      field('last_name', 'Nachname (nur für die Abrechnung)'),
+      field('sort_order', 'Reihenfolge im Plan', 'number'),
+      field('note', 'Notiz (keine Telefonnummern oder Adressen)', 'text', true)),
+    h('p', { class: 'small muted' }, 'Aus Datenschutzgründen speichert das Tool keine Adressen, Telefonnummern oder E-Mail-Adressen.'),
     h('label', { class: 'check' }, active, 'Aktiv (erscheint in Plänen und bei der Anmeldung)'),
     h('label', { class: 'check', style: { marginTop: '.4rem' } }, billable, 'Wird abgerechnet (CHF pro Fahrt)'),
     h('div', { class: 'actions' }, h('button', { class: 'btn light', onclick: () => m.close() }, 'Abbrechen'),
@@ -740,8 +736,7 @@ async function viewMessages(sel) {
       } else {
         const r = await rpc('s_thread', { p_driver: sel });
         fill(head, narrow ? h('a', { href: '#/admin/nachrichten', class: 'btn ghost sm' }, icon('chevronLeft', 16), 'Alle Gespräche') : null,
-          h('div', { class: 'row between' }, h('h2', {}, r.driver.name),
-            r.driver.phone ? h('a', { class: 'btn light sm', href: 'tel:' + r.driver.phone.replace(/\s/g, '') }, icon('phone', 15), r.driver.phone) : null),
+          h('h2', {}, r.driver.name),
           h('p', { class: 'small muted' }, r.driver.seen_at ? `Hat Nachrichten zuletzt gelesen am ${fmtStamp(r.driver.seen_at)}` : 'Hat die Nachrichten noch nie geöffnet.'));
         if (r.messages.length === lastLen && !force) return; lastLen = r.messages.length;
         fill(list, r.messages.length ? renderBubbles(r.messages) : h('p', { class: 'empty' }, 'Noch keine Nachrichten.'));

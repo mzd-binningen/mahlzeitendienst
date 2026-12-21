@@ -328,9 +328,11 @@ td.note-cell { text-align: left !important; padding-left: .6rem !important; font
   padding: 1.2rem .9rem; position: sticky; top: 14px; height: calc(100vh - 28px); display: flex; flex-direction: column;
 }
 .s-side .brand { margin: 0 .3rem 1.5rem; }
-.s-side .brand .mark { width: 34px; height: 34px; }
-.s-side .brand .word b { font-size: .84rem; letter-spacing: .03em; }
-.s-side .brand .word span { font-size: .8rem; }
+.s-side .brand { gap: .5rem; min-width: 0; }
+.s-side .brand .mark { width: 32px; height: 32px; }
+.s-side .brand .word { min-width: 0; }
+.s-side .brand .word b { font-size: .74rem; letter-spacing: .01em; }
+.s-side .brand .word span { font-size: .74rem; }
 .s-side nav a {
   display: flex; align-items: center; gap: .65rem; color: var(--ink); text-decoration: none;
   padding: .62rem .75rem; border-radius: 13px; font-weight: 600; margin-bottom: .2rem; transition: background .15s;

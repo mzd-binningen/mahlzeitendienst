@@ -10,5 +10,6 @@ $P -d mzd -c "insert into auth.users(id,email,encrypted_password) values ('11111
 $P -d mzd -f supabase/migrations/002_admin_bootstrap.sql
 $P -d mzd -f supabase/migrations/003_nachrichten_offene_tage.sql
 $P -d mzd -f supabase/migrations/004_push.sql
+$P -d mzd -f supabase/migrations/005_datenschutz.sql
 $P -d mzd -c "update public.staff set approved = true"
 echo reset-ok
