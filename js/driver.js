@@ -17,7 +17,7 @@ function shell(active, ...content) {
   return h('div', {},
     h('div', { class: 'd-shell' + (wide ? ' wide' : '') }, h('div', { class: 'd-top' }, brand('', '#/home')), ...content),
     h('nav', { class: 'tabbar', 'aria-label': 'Navigation' },
-      tab('#/home', icon('car', 22), 'Meine Einsätze', 'home'),
+      tab('#/home', icon('car', 22), 'Einsätze', 'home'),
       tab('#/plan', icon('calendar', 22), 'Einsatzplan', 'plan'),
       tab('#/nachrichten', icon('chat', 22), 'Nachrichten', 'chat', unreadMsg || null),
       tab('#/konto', icon('settings', 22), 'Konto', 'konto')));
@@ -95,36 +95,71 @@ export function viewPin(id) {
   mount(h('div', { class: 'd-shell' }, h('div', { class: 'd-top' }, brand()), box));
 }
 
-// ---------------- Meine Einsätze ----------------
+// ---------------- Einsätze (Startseite) ----------------
 let homeCache = null;
+
+// Liste mit «Alle anzeigen», wenn sie länger als n ist
+function moreList(items, n, label) {
+  const ul = h('ul', { class: 'list' }, items.map((li, i) => { if (i >= n) li.classList.add('more', 'hidden'); return li; }));
+  if (items.length <= n) return ul;
+  const btn = h('button', { class: 'btn ghost sm more-btn', onclick: () => {
+    const open = btn.dataset.open === '1';
+    ul.querySelectorAll('li.more').forEach(li => li.classList.toggle('hidden', open));
+    btn.dataset.open = open ? '' : '1';
+    btn.textContent = open ? `${label} (${items.length})` : 'Weniger anzeigen';
+  } }, `${label} (${items.length})`);
+  return h('div', {}, ul, btn);
+}
+const secTitle = (ico, text, extra) => h('div', { class: 'sec-title' }, icon(ico, 18), h('span', {}, text), extra || null);
+
 export async function viewHome() {
   if (!driver.token) { location.hash = '#/'; return; }
   const body = h('div', {}, h('p', { class: 'muted' }, 'Wird geladen …'));
-  mount(shell('home', h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`), body));
+  const hello = () => h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`);
+  mount(shell('home', hello(), body));
   let data, extra;
   try { [data, extra] = await Promise.all([driver.call('d_home'), driver.call('d_home_extra')]); homeCache = data; }
   catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
-  if (unreadMsg !== extra.unread) { unreadMsg = extra.unread; mount(shell('home', h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`), body)); }
+  if (unreadMsg !== extra.unread) { unreadMsg = extra.unread; mount(shell('home', hello(), body)); }
 
   const settings = unwrapSettings(data.settings);
-  const parts = [], side = [];
-  const hint = installHint();
-
-  for (const p of data.open_periods) {
-    parts.push(h('div', { class: 'card ' + (p.submitted_at ? 'ok' : 'alert') },
-      h('div', { class: 'kicker' }, p.submitted_at ? 'Eingetragen' : 'Bitte eintragen'),
-      h('h2', {}, p.title),
-      h('p', {}, p.submitted_at
-        ? `Danke! Du hast am ${fmtDate(p.submitted_at)} eingetragen. Du kannst noch ändern${p.deadline ? ' bis ' + fmtDate(p.deadline) : ''}.`
-        : `Wann kannst du fahren? ${p.deadline ? 'Bitte bis ' + fmtLong(p.deadline) + ' eintragen.' : ''}`),
-      h('a', { class: 'btn' + (p.submitted_at ? ' light' : ''), href: '#/umfrage/' + p.id }, p.submitted_at ? 'Eintragungen ansehen' : 'Jetzt eintragen')));
-  }
-
   const next = data.next;
+  const left = [], right = [];
+  const helpCount = extra.swaps.filter(w => !w.mine).length + extra.open_days.filter(o => !o.requested).length;
+  const unseen = extra.changes.filter(c => c.unseen).length;
+  const jump = id => () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // --- Kennzahlen
+  const stats = h('div', { class: 'home-stats' },
+    h('button', { class: 'hs', onclick: jump('sec-einsaetze') }, h('b', {}, next.length), h('span', {}, next.length === 1 ? 'Einsatz geplant' : 'Einsätze geplant')),
+    h('button', { class: 'hs' + (helpCount ? ' warn' : ''), onclick: jump('sec-aushelfen'), disabled: !helpCount }, h('b', {}, helpCount), h('span', {}, 'Hilfe gesucht')),
+    h('div', { class: 'hs' }, h('b', {}, data.year_count), h('span', {}, `Fahrten ${data.today.slice(0, 4)}`)));
+
+  // --- Für dich: alles, was etwas von dir will
+  const todo = [];
+  if (extra.unread) todo.push(h('a', { class: 'todo', href: '#/nachrichten' }, h('span', { class: 'todo-ic blue' }, icon('chat', 18)),
+    h('div', { class: 'grow' }, h('b', {}, extra.unread === 1 ? '1 neue Nachricht' : `${extra.unread} neue Nachrichten`), h('div', { class: 'small muted' }, 'vom Mahlzeitendienst')), icon('chevronRight', 18)));
+  for (const p of data.open_periods) {
+    todo.push(h('a', { class: 'todo', href: '#/umfrage/' + p.id },
+      h('span', { class: 'todo-ic ' + (p.submitted_at ? 'green' : 'amber') }, icon(p.submitted_at ? 'checkCircle' : 'pencil', 18)),
+      h('div', { class: 'grow' }, h('b', {}, p.submitted_at ? `${p.title}: eingetragen` : `${p.title}: bitte eintragen`),
+        h('div', { class: 'small muted' }, p.submitted_at ? `Ändern möglich${p.deadline ? ' bis ' + fmtDate(p.deadline) : ''}` : (p.deadline ? 'Bis ' + fmtLong(p.deadline) : 'Wann kannst du fahren?'))),
+      icon('chevronRight', 18)));
+  }
+  if (unseen) todo.push(h('button', { class: 'todo', onclick: jump('sec-aenderungen') }, h('span', { class: 'todo-ic amber' }, icon('history', 18)),
+    h('div', { class: 'grow' }, h('b', {}, unseen === 1 ? '1 Änderung an deinen Einsätzen' : `${unseen} Änderungen an deinen Einsätzen`), h('div', { class: 'small muted' }, 'Bitte kurz anschauen')), icon('chevronRight', 18)));
+  const openReqs = data.requests.filter(r => r.status === 'offen');
+  if (openReqs.length) todo.push(h('button', { class: 'todo', onclick: jump('sec-meldungen') }, h('span', { class: 'todo-ic blue' }, icon('inbox', 18)),
+    h('div', { class: 'grow' }, h('b', {}, openReqs.length === 1 ? '1 Meldung wartet aufs Büro' : `${openReqs.length} Meldungen warten aufs Büro`), h('div', { class: 'small muted' }, 'Du bekommst Bescheid')), icon('chevronRight', 18)));
+  if (todo.length) left.push(h('div', { class: 'card todo-card' }, h('h2', {}, 'Für dich'), h('div', { class: 'todo-list' }, todo)));
+
+  // --- Deine Einsätze
+  left.push(secTitle('car', 'Deine Einsätze'));
+  const einsatzBox = h('div', { id: 'sec-einsaetze' });
   if (next.length) {
     const n = next[0];
     const rel = relDay(n.date);
-    parts.push(h('div', { class: 'card hero' },
+    einsatzBox.append(h('div', { class: 'card hero' },
       h('div', { class: 'kicker' }, 'Nächster Einsatz' + (rel ? ' · ' + rel : '')),
       h('div', { class: 'big-date' }, fmtLong(n.date)),
       h('div', {}, `${settings.event_start}–${settings.event_end} Uhr`),
@@ -134,114 +169,94 @@ export async function viewHome() {
         hasOpenReq(data, n.date) ? reqPill(data, extra, n.date) :
           h('button', { class: 'btn on-dark outline', onclick: () => askCancel(n.date) }, 'Ich kann nicht'))));
   } else {
-    parts.push(h('div', { class: 'card' }, h('h2', {}, 'Keine Einsätze geplant'),
+    einsatzBox.append(h('div', { class: 'card' }, h('h2', {}, 'Keine Einsätze geplant'),
       h('p', { class: 'muted' }, 'Sobald ein neuer Plan veröffentlicht ist, siehst du hier deine Einsätze.')));
   }
-
-  if (extra.unread) {
-    parts.unshift(h('a', { class: 'card msg-alert', href: '#/nachrichten' },
-      h('span', { class: 'msg-ic' }, icon('chat', 22)),
-      h('div', { class: 'grow' }, h('b', {}, extra.unread === 1 ? '1 neue Nachricht' : `${extra.unread} neue Nachrichten`),
-        h('div', { class: 'small muted' }, 'vom Mahlzeitendienst – jetzt lesen')), icon('arrowRight', 20)));
+  if (next.length > 1 || data.ersatz.length) {
+    const items = next.slice(1).map(n => h('li', {},
+      h('div', { class: 'date-badge' }, h('span', {}, WD[d(n.date).getDay()]), h('b', {}, d(n.date).getDate() + '.'), h('span', {}, MONTHS[d(n.date).getMonth()].slice(0, 3))),
+      h('div', { class: 'grow' }, h('b', {}, fmtLong(n.date)), n.others.length ? h('div', { class: 'small muted' }, 'Mit ' + n.others.join(', ')) : null),
+      hasOpenReq(data, n.date) ? reqPill(data, extra, n.date) :
+        h('button', { class: 'btn ghost sm', onclick: () => askCancel(n.date), 'aria-label': 'Abmelden für ' + fmtLong(n.date) }, 'Kann nicht')));
+    einsatzBox.append(h('div', { class: 'card' },
+      next.length > 1 ? h('h2', {}, 'Danach') : null,
+      next.length > 1 ? moreList(items, 4, 'Alle anzeigen') : null,
+      data.ersatz.length ? h('div', { class: 'ersatz-row' }, h('div', { class: 'small' }, h('b', {}, 'Als Ersatz eingeteilt'), h('span', { class: 'muted' }, ' – das Büro meldet sich, falls es dich braucht')),
+        h('div', { class: 'chips' }, data.ersatz.map(x => h('span', { class: 'pill blue' }, fmtShort(x))))) : null,
+      next.length ? h('button', { class: 'btn light block', style: { marginTop: '.8rem' }, onclick: () => icsFor(next, settings) }, icon('calendarAdd', 18), 'Alle Einsätze in den Kalender') : null));
   }
+  left.push(einsatzBox);
 
+  // --- Änderungen
   if (extra.changes.length) {
-    const unseen = extra.changes.filter(c => c.unseen).length;
-    parts.push(h('div', { class: 'card' + (unseen ? ' changes-new' : '') },
-      h('div', { class: 'row between' }, h('h2', {}, 'Änderungen an deinen Einsätzen'), unseen ? h('span', { class: 'pill amber' }, `${unseen} neu`) : null),
-      h('ul', { class: 'list' }, extra.changes.map(c => {
+    left.push(secTitle('history', 'Änderungen', unseen ? h('span', { class: 'pill amber' }, `${unseen} neu`) : null));
+    left.push(h('div', { class: 'card', id: 'sec-aenderungen' },
+      moreList(extra.changes.map(c => {
         const t = changeText(c.old, c.new);
         return h('li', {},
           h('span', { class: 'chg-ic ' + t.cls }, icon(t.icon, 18)),
           h('div', { class: 'grow' }, h('b', {}, fmtLong(c.date)), h('div', { class: 'small' }, t.text),
             h('div', { class: 'small muted' }, `geändert am ${fmtStamp(c.at)}`)),
           c.unseen ? h('span', { class: 'pill amber' }, 'neu') : null);
-      }))));
+      }), 3, 'Alle Änderungen')));
     if (unseen) driver.call('d_seen_changes').catch(() => {});
   }
 
-  if (extra.swaps.length) {
-    parts.push(h('div', { class: 'card swaps' },
-      h('div', { class: 'row between' }, h('h2', {}, 'Einsätze zum Übernehmen'), h('span', { class: 'pill blue' }, icon('swap', 13), ' ' + extra.swaps.length)),
-      h('p', { class: 'small muted' }, 'Diese Einsätze geben andere ab. Wenn du übernimmst, bestätigt das Büro den Tausch.'),
-      h('ul', { class: 'list' }, extra.swaps.map(w => h('li', {},
-        h('span', { class: 'chg-ic swap-ic' }, icon('swap', 18)),
-        h('div', { class: 'grow' }, h('b', {}, fmtLong(w.date)), h('div', { class: 'small' }, `von ${w.from}`, w.message ? h('span', { class: 'muted' }, ` · «${w.message}»`) : null)),
-        w.mine ? h('div', { class: 'col-end' }, h('span', { class: 'pill amber' }, 'du übernimmst – wartet aufs Büro'),
-            h('button', { class: 'btn ghost sm', onclick: async e => {
-              if (!await confirmBox('Doch nicht übernehmen?', `Der Einsatz am ${fmtShort(w.date)} wird wieder für andere frei.`, 'Doch nicht')) return;
-              await busy(e.target, () => driver.call('d_untake_swap', { p_id: w.id })); viewHome(); } }, 'Doch nicht'))
-          : h('button', { class: 'btn sm green', onclick: async e => {
-              if (!await confirmBox(`Einsatz am ${fmtShort(w.date)} übernehmen?`, `Du fährst dann für ${w.from}. Sobald das Büro bestätigt, siehst du den Einsatz in deinem Plan.`, 'Ich übernehme')) return;
-              await busy(e.target, () => driver.call('d_take_swap', { p_id: w.id })); toast('Danke! Das Büro bestätigt den Tausch.'); viewHome(); } },
-            icon('handshake', 16), 'Ich übernehme'))))));
+  // --- Aushelfen: Tausch und offene Tage in einer Karte
+  if (extra.swaps.length || extra.open_days.length) {
+    right.push(secTitle('handshake', 'Aushelfen', helpCount ? h('span', { class: 'pill red' }, helpCount) : null));
+    const swapItems = extra.swaps.map(w => h('li', {},
+      h('span', { class: 'chg-ic swap-ic' }, icon('swap', 18)),
+      h('div', { class: 'grow' }, h('b', {}, fmtLong(w.date)), h('div', { class: 'small' }, `${w.from} gibt ab`, w.message ? h('span', { class: 'muted' }, ` · «${w.message}»`) : null)),
+      w.mine ? h('div', { class: 'col-end' }, h('span', { class: 'pill amber' }, 'wartet aufs Büro'),
+          h('button', { class: 'btn ghost sm', onclick: async e => {
+            if (!await confirmBox('Doch nicht übernehmen?', `Der Einsatz am ${fmtShort(w.date)} wird wieder für andere frei.`, 'Doch nicht')) return;
+            await busy(e.target, () => driver.call('d_untake_swap', { p_id: w.id })); viewHome(); } }, 'Doch nicht'))
+        : h('button', { class: 'btn sm green', onclick: async e => {
+            if (!await confirmBox(`Einsatz am ${fmtShort(w.date)} übernehmen?`, `Du fährst dann für ${w.from}. Sobald das Büro bestätigt, siehst du den Einsatz bei deinen Einsätzen.`, 'Ich übernehme')) return;
+            await busy(e.target, () => driver.call('d_take_swap', { p_id: w.id })); toast('Danke! Das Büro bestätigt den Tausch.'); viewHome(); } },
+          icon('handshake', 16), 'Übernehmen')));
+    const dayItems = extra.open_days.map(o => h('li', {},
+      h('span', { class: 'chg-ic open-ic' }, icon('userPlus', 18)),
+      h('div', { class: 'grow' }, h('b', {}, fmtLong(o.date)),
+        h('div', { class: 'small' }, h('span', { class: 'count-low' }, `fehlt ${o.required - o.ist}`), ` · ${o.ist} von ${o.required}`,
+          o.my_plan === 'E' ? ' · du bist Ersatz' : o.my_plan === 'F' ? ' · du bist abwesend eingetragen' : '')),
+      o.requested ? h('span', { class: 'pill amber' }, 'gemeldet')
+        : h('button', { class: 'btn sm green', onclick: () => requestModal(o.date, 'zusatz') }, icon('plus', 16), 'Ich kann')));
+    right.push(h('div', { class: 'card help-card', id: 'sec-aushelfen' },
+      extra.swaps.length ? h('div', { class: 'help-part' }, h('h3', {}, 'Einsätze zum Übernehmen'),
+        h('p', { class: 'small muted' }, 'Andere geben diese Einsätze ab. Das Büro bestätigt den Tausch.'), moreList(swapItems, 3, 'Alle anzeigen')) : null,
+      extra.open_days.length ? h('div', { class: 'help-part' }, h('h3', {}, 'Hier fehlt noch jemand'),
+        h('p', { class: 'small muted' }, 'An diesen Tagen sind zu wenige eingeteilt.'), moreList(dayItems, 3, 'Alle Tage')) : null));
   }
 
-  if (extra.open_days.length) {
-    parts.push(h('div', { class: 'card open-days' },
-      h('div', { class: 'row between' }, h('h2', {}, 'Hier fehlt noch jemand'), h('span', { class: 'pill red' }, `${extra.open_days.length} Tag${extra.open_days.length > 1 ? 'e' : ''}`)),
-      h('p', { class: 'small muted' }, 'An diesen Tagen sind noch nicht genug Fahrerinnen und Fahrer eingeteilt. Kannst du einspringen?'),
-      h('ul', { class: 'list' }, extra.open_days.map((o, i) => h('li', { class: i >= 6 ? 'more hidden' : null },
-        h('div', { class: 'grow' }, h('b', {}, fmtLong(o.date)),
-          h('div', { class: 'small' }, h('span', { class: 'count-low' }, `fehlt ${o.required - o.ist}`), ` · ${o.ist} von ${o.required} eingeteilt`,
-            o.my_plan === 'E' ? ' · du bist Ersatz' : o.my_plan === 'F' ? ' · du bist als abwesend eingetragen' : '')),
-        o.requested ? h('span', { class: 'pill amber' }, 'Anfrage gesendet')
-          : h('button', { class: 'btn sm green', onclick: () => requestModal(o.date, 'zusatz') }, icon('plus', 16), 'Ich kann')))),
-      extra.open_days.length > 6 ? h('button', { class: 'btn ghost sm', onclick: e => {
-        e.target.closest('.card').querySelectorAll('li.more').forEach(li => li.classList.toggle('hidden'));
-        e.target.textContent = e.target.textContent.startsWith('Alle') ? 'Weniger anzeigen' : `Alle ${extra.open_days.length} anzeigen`;
-      } }, `Alle ${extra.open_days.length} anzeigen`) : null));
-  }
-
-  if (next.length > 1) {
-    parts.push(h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('h2', {}, 'Weitere Einsätze'), h('span', { class: 'pill green' }, `${next.length - 1} weitere`)),
-      h('ul', { class: 'list' }, next.slice(1).map((n, i) => h('li', { class: i >= 5 ? 'more hidden' : null },
-        h('div', { class: 'grow' }, h('b', {}, fmtLong(n.date)),
-          n.others.length ? h('div', { class: 'small muted' }, 'Mit ' + n.others.join(', ')) : null),
-        hasOpenReq(data, n.date) ? reqPill(data, extra, n.date) :
-          h('button', { class: 'btn ghost sm', onclick: () => askCancel(n.date), 'aria-label': 'Abmelden für ' + fmtLong(n.date) }, 'Kann nicht')))),
-      next.length > 6 ? h('button', { class: 'btn ghost sm', style: { marginTop: '.3rem' }, onclick: e => {
-        e.target.closest('.card').querySelectorAll('li.more').forEach(li => li.classList.toggle('hidden'));
-        e.target.textContent = e.target.textContent.startsWith('Alle') ? 'Weniger anzeigen' : `Alle ${next.length - 1} anzeigen`;
-      } }, `Alle ${next.length - 1} anzeigen`) : null,
-      h('button', { class: 'btn light block', style: { marginTop: '.8rem' }, onclick: () => icsFor(next, settings) }, icon('calendarAdd', 18), 'Alle Einsätze in den Kalender')));
-  }
-
-  if (data.ersatz.length) {
-    side.push(h('div', { class: 'card' },
-      h('h2', {}, 'Als Ersatz eingeteilt'),
-      h('p', { class: 'small muted' }, 'An diesen Tagen meldet sich das Büro, falls es dich braucht.'),
-      h('div', { class: 'chips' }, data.ersatz.map(x => h('span', { class: 'pill blue' }, fmtShort(x))))));
-  }
-
+  // --- Meine Meldungen
   if (data.requests.length) {
     const st = { offen: ['amber', 'offen'], angenommen: ['green', 'bestätigt'], abgelehnt: ['red', 'abgelehnt'], zurueckgezogen: ['', 'zurückgezogen'] };
-    side.push(h('div', { class: 'card' }, h('h2', {}, 'Meine Anfragen'),
-      h('ul', { class: 'list' }, data.requests.map(r => h('li', {},
+    right.push(secTitle('inbox', 'Meine Meldungen'));
+    right.push(h('div', { class: 'card', id: 'sec-meldungen' },
+      moreList(data.requests.map(r => h('li', {},
         h('div', { class: 'grow' },
           h('div', {}, h('b', {}, fmtShort(r.date)), ' · ', r.kind === 'tausch' ? 'Einsatz abgegeben' : r.kind === 'abmelden' ? (r.message && r.message.startsWith('Ferien (automatisch') ? 'Ferien' : 'Ich kann nicht') : 'Ich kann zusätzlich fahren'),
           r.kind === 'tausch' ? h('div', { class: 'small' }, extra.takers[r.id] ? `${extra.takers[r.id]} übernimmt` : r.status === 'offen' ? 'noch niemand hat übernommen' : '') : null,
           r.answer ? h('div', { class: 'small muted' }, 'Antwort: ' + r.answer) : null),
         h('span', { class: 'pill ' + st[r.status][0] }, st[r.status][1]),
         r.status === 'offen' ? h('button', { class: 'btn ghost sm', onclick: async e => {
-          if (!await confirmBox('Anfrage zurückziehen?', null, 'Zurückziehen')) return;
+          if (!await confirmBox('Meldung zurückziehen?', null, 'Zurückziehen')) return;
           await busy(e.target, () => driver.call('d_cancel_request', { p_id: r.id })); viewHome();
-        } }, 'Zurückziehen') : null)))));
+        } }, 'Zurückziehen') : null)), 3, 'Alle Meldungen')));
   }
 
-  side.push(absenceCard(extra.absences));
-  side.push(h('div', { class: 'card', style: { textAlign: 'center' } },
-    h('div', { class: 'kicker', style: { color: 'var(--green)' } }, 'Dein Jahr ' + data.today.slice(0, 4)),
-    h('div', { class: 'stat', style: { fontSize: '2.4rem', fontWeight: 800, color: 'var(--blue)' } }, data.year_count),
-    h('div', { class: 'small muted' }, 'Einsätze gefahren – herzlichen Dank!')));
+  // --- Ferien
+  right.push(secTitle('palm', 'Ferien'));
+  right.push(absenceCard(extra.absences));
+
+  // --- Hinweise (App installieren, Push)
+  const hint = installHint();
   const pHint = hint ? null : await pushHint().catch(() => null);
-  if (pHint) { const heroIdx = parts.findIndex(x => x.classList && x.classList.contains('hero')); parts.splice(heroIdx >= 0 ? heroIdx + 1 : parts.length, 0, pHint); }
-  if (hint) {
-    if (window.innerWidth >= 980) side.unshift(hint);
-    else { const heroIdx = parts.findIndex(x => x.classList && x.classList.contains('hero')); parts.splice(heroIdx >= 0 ? heroIdx + 1 : parts.length, 0, hint); }
-  }
-  fill(body, h('div', { class: 'home-grid' }, h('div', { class: 'col' }, parts), h('div', { class: 'col' }, side)));
+  if (hint || pHint) left.splice(todo.length ? 1 : 0, 0, hint || pHint);
+
+  fill(body, stats, h('div', { class: 'home-grid' }, h('div', { class: 'col' }, left), h('div', { class: 'col' }, right)));
 }
 
 function unwrapSettings(s) {
@@ -259,7 +274,7 @@ function reqPill(data, extra, date) {
 // ---------------- Ferien ----------------
 function absenceCard(list) {
   return h('div', { class: 'card' },
-    h('div', { class: 'row between' }, h('h2', {}, 'Meine Ferien'), h('button', { class: 'btn sm light', onclick: absenceModal }, icon('plus', 15), 'Eintragen')),
+    h('div', { class: 'row between' }, h('h2', {}, list.length ? 'Eingetragen' : 'Länger weg?'), h('button', { class: 'btn sm light', onclick: absenceModal }, icon('plus', 15), 'Ferien eintragen')),
     list.length ? h('ul', { class: 'list' }, list.map(a => h('li', {},
       h('span', { class: 'chg-ic', style: { background: 'var(--cF-bg)', color: 'var(--cF)' } }, icon('palm', 17)),
       h('div', { class: 'grow' }, h('b', {}, `${fmtDay(a.start_date)} – ${fmtDate(a.end_date)}`), a.note ? h('div', { class: 'small muted' }, a.note) : null),
@@ -267,7 +282,7 @@ function absenceCard(list) {
         if (!await confirmBox('Ferien löschen?', 'Die Tage werden wieder freigegeben. Einsätze, die du deswegen abgegeben hast, musst du aber neu mit dem Büro abmachen.', 'Löschen', { danger: true })) return;
         await busy(e.target, () => driver.call('d_delete_absence', { p_id: a.id })); toast('Gelöscht'); viewHome();
       } }, 'Löschen'))))
-      : h('p', { class: 'small muted', style: { margin: 0 } }, 'Bist du länger weg? Trag deine Ferien hier ein – auch für Monate, die noch nicht geplant sind. Du wirst dann an diesen Tagen nicht eingeteilt.'));
+      : h('p', { class: 'small muted', style: { margin: 0 } }, 'Trag deine Ferien hier ein, auch für Monate, die noch nicht geplant sind. An diesen Tagen wirst du nicht eingeteilt.'));
 }
 
 function absenceModal() {

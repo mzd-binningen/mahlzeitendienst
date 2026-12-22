@@ -743,6 +743,45 @@ html[data-theme="dark"] .how .ic { color: #8cbcf4; }
 .swap-box .swap-line .ic { color: var(--blue); }
 @media (max-width: 420px) { .how-box { grid-template-columns: 1fr; } }
 
+
+/* ---------- Startseite Fahrer:innen ---------- */
+.home-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin: -.2rem 0 1rem; }
+.hs { display: flex; flex-direction: column; align-items: flex-start; gap: .05rem; padding: .7rem .85rem; border-radius: 16px; font: inherit; text-align: left; color: var(--ink);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow-sm); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+button.hs { cursor: pointer; }
+button.hs:disabled { cursor: default; }
+.hs b { font-size: 1.55rem; line-height: 1.1; color: var(--blue); font-weight: 800; }
+.hs span { font-size: .78rem; color: var(--muted); line-height: 1.2; }
+.hs.warn b { color: var(--warn); }
+.sec-title { display: flex; align-items: center; gap: .45rem; margin: 1.3rem .2rem .55rem; font-size: .8rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sec-title .ic { color: var(--blue); }
+.sec-title .pill { text-transform: none; letter-spacing: 0; margin-left: auto; }
+.col > .sec-title:first-child { margin-top: .2rem; }
+.todo-card h2 { margin-bottom: .4rem; }
+.todo-list { display: flex; flex-direction: column; }
+.todo { display: flex; align-items: center; gap: .75rem; padding: .65rem .2rem; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; text-decoration: none; cursor: pointer; width: 100%; }
+.todo:first-child { border-top: 0; }
+.todo > .ic:last-child { color: var(--muted); flex: none; }
+.todo:hover b { color: var(--blue); }
+.todo-ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: none; }
+.todo-ic.blue { background: var(--cE-bg); color: var(--blue); }
+.todo-ic.amber { background: var(--cK-bg); color: #a06b00; }
+.todo-ic.green { background: var(--c1-bg); color: var(--c1); }
+html[data-theme="dark"] .todo-ic.blue { color: #8cbcf4; }
+html[data-theme="dark"] .todo-ic.amber { color: var(--amber); }
+.date-badge { width: 46px; flex: none; display: flex; flex-direction: column; align-items: center; padding: .25rem 0; border-radius: 12px; background: var(--c1-bg); color: var(--c1); line-height: 1.1; }
+.date-badge b { font-size: 1.15rem; }
+.date-badge span { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.ersatz-row { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.ersatz-row .chips { margin-top: .45rem; }
+.help-part + .help-part { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.help-part h3 { margin: 0 0 .15rem; font-size: 1.02rem; }
+.help-part p { margin: 0 0 .3rem; }
+.chg-ic.open-ic { background: var(--c1-bg); color: var(--c1); }
+.more-btn { margin-top: .3rem; }
+#sec-einsaetze > .card + .card { margin-top: .9rem; }
+@media (max-width: 420px) { .hs b { font-size: 1.3rem; } .hs { padding: .6rem .65rem; } }
+
 /* ---------- Responsiv ---------- */
 /* Desktop: Startseite zweispaltig */
 @media (min-width: 980px) {

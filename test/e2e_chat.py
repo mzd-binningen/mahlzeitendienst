@@ -22,15 +22,15 @@ with sync_playwright() as p:
     d.on('pageerror', lambda e: errs.append('driver '+str(e)))
     d.goto(BASE); d.click('.name-tile:has-text("Erich")')
     for c in PINS['Erich']: d.click(f'.pin-pad button:text-is("{c}")')
-    d.wait_for_selector('.msg-alert'); d.wait_for_timeout(400)
+    d.wait_for_selector('a.todo[href="#/nachrichten"]'); d.wait_for_timeout(400)
     assert d.locator('.tab-badge').count()==1
     d.screenshot(path=str(OUT/'driver-home.png'), full_page=True)
-    print('Änderungen-Karte:', d.locator('text=Änderungen an deinen Einsätzen').count(), '· offene Tage:', d.locator('.open-days li').count())
-    d.click('.msg-alert'); d.wait_for_selector('.bubble.all')
+    print('Änderungen-Karte:', d.locator('#sec-aenderungen').count(), '· offene Tage:', d.locator('#sec-aushelfen li').count())
+    d.click('a.todo[href="#/nachrichten"]'); d.wait_for_selector('.bubble.all')
     d.fill('.chat-input textarea', 'Ja, das geht. Gruss Erich'); d.click('.chat-input .btn'); d.wait_for_selector('.bubble.mine:has-text("Gruss Erich")')
     d.screenshot(path=str(OUT/'driver-chat.png'), full_page=True)
     d.goto(BASE+'#/home'); d.wait_for_selector('.card.hero')
-    assert d.locator('.msg-alert').count()==0 and d.locator('.tab-badge').count()==0
+    assert d.locator('a.todo[href="#/nachrichten"]').count()==0 and d.locator('.tab-badge').count()==0
     if d.locator('.open-days button:has-text("Ich kann")').count():
         d.locator('.open-days button:has-text("Ich kann")').first.click(); d.click('.modal button.primary'); d.wait_for_selector('.open-days .pill:has-text("Anfrage gesendet")')
         print('Zusatz-Anfrage über offene Tage: ok')

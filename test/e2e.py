@@ -58,7 +58,7 @@ with sync_playwright() as p:
     dp.wait_for_selector('text=Hallo Erich')
     dp.wait_for_selector('text=Bitte eintragen')
     shot(dp, '12-home')
-    dp.click('text=Jetzt eintragen')
+    dp.click('a.todo:has-text("bitte eintragen")')
     dp.wait_for_selector('.wish-row')
     shot(dp, '13-form-empty')
     dp.click('summary:has-text("Schnell ausfüllen")')
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     dp.click('.view-toggle button:text-is("Tabelle")')
     dp.wait_for_selector('table.plan')
     shot(dp, '32-plan-table')
-    dp.click('a:has-text("Meine Einsätze")')
+    dp.click('.tabbar a:has-text("Einsätze")')
     dp.wait_for_selector('.card.hero')
     with dp.expect_download() as dl:
         dp.click('.card.hero button:has-text("Kalender")')
