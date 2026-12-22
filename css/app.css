@@ -782,6 +782,18 @@ html[data-theme="dark"] .todo-ic.amber { color: var(--amber); }
 #sec-einsaetze > .card + .card { margin-top: .9rem; }
 @media (max-width: 420px) { .hs b { font-size: 1.3rem; } .hs { padding: .6rem .65rem; } }
 
+
+/* Gedruckte Blätter bleiben immer hell, auch im Dunkelmodus */
+html[data-theme="dark"] .sheet, html[data-theme="dark"] .print-page {
+  color-scheme: light;
+  --blue: #154f90; --blue-2: #1d63b0; --blue-soft: #e4edf8; --green: #00843e; --green-2: #009a49; --green-soft: #ddf2e5;
+  --ink: #14202e; --muted: #5a6778; --line: rgba(21, 79, 144, .12); --warn: #c0352b; --warn-soft: #fde8e5; --amber: #8a5a00; --amber-soft: #fff2d3;
+  --c1: #00843e; --c1-bg: #d6f0e0; --cE: #154f90; --cE-bg: #e2ecf8; --cF: #c0352b; --cF-bg: #fbe5e2; --cK: #7a5c00; --cK-bg: #ffefb3; --cX: #536070; --cX-bg: #e8edf2;
+  color: #14202e;
+}
+html[data-theme="dark"] .sheet .brand .word b, html[data-theme="dark"] .print-page .brand .word b { color: #14202e; border-bottom-color: rgba(20, 32, 46, .45); }
+html[data-theme="dark"] .sheet .brand .word span, html[data-theme="dark"] .print-page .brand .word span { color: #00843e; }
+
 /* ---------- Responsiv ---------- */
 /* Desktop: Startseite zweispaltig */
 @media (min-width: 980px) {
