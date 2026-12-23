@@ -794,6 +794,31 @@ html[data-theme="dark"] .sheet, html[data-theme="dark"] .print-page {
 html[data-theme="dark"] .sheet .brand .word b, html[data-theme="dark"] .print-page .brand .word b { color: #14202e; border-bottom-color: rgba(20, 32, 46, .45); }
 html[data-theme="dark"] .sheet .brand .word span, html[data-theme="dark"] .print-page .brand .word span { color: #00843e; }
 
+/* ---------- Abrechnung: Monate wählen ---------- */
+.bill-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: .55rem; margin-top: .3rem; }
+.bm { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .65rem .75rem; border-radius: 14px; font: inherit; text-align: left; cursor: pointer;
+  border: 1.5px solid rgba(21, 79, 144, .16); background: rgba(255, 255, 255, .55); color: var(--ink); transition: border-color .15s, background .15s; }
+.bm:hover:not(:disabled) { border-color: var(--blue-2); }
+.bm b { font-size: .98rem; }
+.bm-n { font-size: .82rem; }
+.bm-st { font-size: .74rem; color: var(--muted); display: inline-flex; align-items: center; gap: .15rem; min-height: 1em; }
+.bm.billed { background: var(--c1-bg); border-color: rgba(0, 132, 62, .25); }
+.bm.billed .bm-st { color: var(--c1); font-weight: 650; }
+.bm.future { opacity: .45; cursor: default; }
+.bm.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 3px rgba(21, 79, 144, .14); }
+.bm.billed.on { border-color: var(--c1); box-shadow: 0 0 0 3px rgba(0, 132, 62, .16); }
+.bm-check { position: absolute; top: .5rem; right: .5rem; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid rgba(21, 79, 144, .3); display: grid; place-items: center; background: #fff; }
+.bm.on .bm-check { background: var(--blue); border-color: var(--blue); color: #fff; }
+.bm.billed.on .bm-check { background: var(--c1); border-color: var(--c1); }
+.bm.future .bm-check { display: none; }
+.bill-summary { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+html[data-theme="dark"] .bm { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .12); }
+html[data-theme="dark"] .bm.on { background: rgba(59, 128, 212, .2); border-color: #8cbcf4; }
+html[data-theme="dark"] .bm.billed { background: rgba(31, 174, 98, .14); }
+html[data-theme="dark"] .bm-check { background: transparent; border-color: rgba(255, 255, 255, .3); }
+@media (max-width: 900px) { .bill-months { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 560px) { .bill-months { grid-template-columns: repeat(3, 1fr); } .bill-summary .btn.green { width: 100%; justify-content: center; } }
+
 /* ---------- Responsiv ---------- */
 /* Desktop: Startseite zweispaltig */
 @media (min-width: 980px) {

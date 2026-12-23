@@ -33,7 +33,7 @@ export async function staffRoute(parts) {
     case 'periode': return viewPeriod(arg, arg2);
     case 'anfragen': return viewRequests();
     case 'fahrer': return viewDrivers();
-    case 'abrechnung': return viewBilling(arg, arg2);
+    case 'abrechnung': return viewBilling(arg);
     case 'einstellungen': return isAdmin() ? viewSettings() : viewDashboard();
     default: return viewDashboard();
   }
@@ -586,7 +586,7 @@ function driverModal(x) {
 
 // ---------------- Abrechnung ----------------
 const chf = n => 'CHF\u00a0' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, '’');
-async function viewBilling(yearArg, blockArg) {
+async function viewBilling(yearArg) {
   const year = +(yearArg || new Date().getFullYear());
   const body = h('div', {}, loading());
   mount(shell('abrechnung', body));
@@ -599,90 +599,106 @@ async function viewBilling(yearArg, blockArg) {
   const rows = b.drivers.filter(x => x.billable && (x.active || b.counts.some(c => c.d === x.id)));
   const others = b.drivers.filter(x => !x.billable && b.counts.some(c => c.d === x.id));
   const tot = (id, ms) => ms.reduce((s, m) => s + (cnt.get(id + '|' + m) || 0), 0);
+  const monthSum = m => rows.reduce((s, x) => s + (cnt.get(x.id + '|' + m) || 0), 0);
   const pad = n => String(n).padStart(2, '0');
-  const lastDay = m => iso(new Date(year, m, 0));
-  // Abrechnungszeiträume des Jahres, z. B. bei 2 Monaten: Jan–Feb, Mär–Apr, …
-  const blocks = [];
-  for (let m = 1; m <= 12; m += N) {
-    const ms = Array.from({ length: N }, (_, i) => m + i);
-    const start = `${year}-${pad(m)}-01`, end = lastDay(m + N - 1);
-    const run = runs.find(r => r.start_date <= end && r.end_date >= start);
-    blocks.push({ ms, start, end, run, label: N === 12 ? `Ganzes Jahr ${year}` : N === 1 ? MONTHS[m - 1] : `${MONTHS[m - 1].slice(0, 3)} – ${MONTHS[m + N - 2].slice(0, 3)}` });
-  }
+  const mStart = m => `${year}-${pad(m)}-01`, mEnd = m => iso(new Date(year, m, 0));
   const today = todayIso();
-  let sel = blockArg !== undefined && blocks[+blockArg] ? +blockArg
-    : Math.max(0, blocks.findIndex(x => !x.run && x.end < today) >= 0 ? blocks.findIndex(x => !x.run && x.end < today) : blocks.findIndex(x => x.start <= today && x.end >= today));
-  if (sel < 0) sel = 0;
-  const box = h('div');
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = i + 1, start = mStart(m), end = mEnd(m);
+    return { m, start, end, run: runs.find(r => r.start_date <= end && r.end_date >= start), future: start > today, running: start <= today && end >= today };
+  });
+  // Vorauswahl: die ältesten noch nicht abgerechneten, abgeschlossenen Monate (so viele wie in den Einstellungen)
+  const sel = new Set(months.filter(x => !x.run && x.end < today && monthSum(x.m) > 0).slice(0, N).map(x => x.m));
+  const grid = h('div', { class: 'bill-months' });
+  const summary = h('div', { class: 'bill-summary' });
+  const tableBox = h('div');
+
+  const toggle = x => { if (x.future) return; sel.has(x.m) ? sel.delete(x.m) : sel.add(x.m); draw(); };
+  const runsOf = ms => [...new Set(ms.map(m => months[m - 1].run).filter(Boolean))];
+
+  const bill = async btn => {
+    const open = [...sel].filter(m => !months[m - 1].run).sort((a, b) => a - b);
+    if (!open.length) return;
+    // zusammenhängende Monate werden zu einem Zeitraum
+    const ranges = [];
+    for (const m of open) { const last = ranges[ranges.length - 1]; if (last && last[1] === m - 1) last[1] = m; else ranges.push([m, m]); }
+    const total = open.reduce((s, m) => s + monthSum(m), 0);
+    const running = open.some(m => months[m - 1].running);
+    const label = open.map(m => MONTHS[m - 1]).join(', ');
+    if (!await confirmBox(`${label} ${year} abrechnen?`,
+      `${total} Fahrten, ${chf(total * rate)}. Die Zahlen werden festgehalten, und diese Monate gelten danach als «Abgerechnet».` +
+      (running ? ' Achtung: Der laufende Monat ist noch nicht vorbei.' : ''), 'Abrechnen')) return;
+    await busy(btn, async () => { for (const [a, z] of ranges) await rpc('a_bill', { p_start: mStart(a), p_end: mEnd(z) }); });
+    toast(`${label} abgerechnet`);
+    viewBilling(year);
+  };
 
   const draw = () => {
-    const bl = blocks[sel];
-    const ms = bl.ms;
-    const sumCol = m => rows.reduce((s, x) => s + (cnt.get(x.id + '|' + m) || 0), 0);
-    const total = rows.reduce((s, x) => s + tot(x.id, ms), 0);
-    const chips = h('div', { class: 'chips', style: { marginBottom: '.9rem' } }, blocks.map((x, i) =>
-      h('button', { class: 'chip bill-chip' + (i === sel ? ' on' : '') + (x.run ? ' billed' : ''), onclick: () => { sel = i; draw(); } },
-        x.run ? icon('check', 14) : null, ' ', x.label)));
-    let status;
-    if (bl.run) {
-      status = h('div', { class: 'banner live' }, icon('checkCircle', 17),
-        ` Abgerechnet am ${fmtStamp(bl.run.created_at)}${bl.run.created_by ? ' von ' + bl.run.created_by : ''}: ${bl.run.trips} Fahrten, ${chf(+bl.run.amount)}` +
-        (bl.run.start_date !== bl.start || bl.run.end_date !== bl.end ? ` (Zeitraum ${fmtDate(bl.run.start_date)} – ${fmtDate(bl.run.end_date)})` : ''),
-        +bl.run.changed_after ? h('div', { class: 'small', style: { marginTop: '.35rem', color: 'var(--warn)', fontWeight: 650 } },
-          icon('alertTri', 15), ` Nach der Abrechnung wurden ${bl.run.changed_after} Einsätze in diesem Zeitraum geändert. Die Tabelle zeigt den aktuellen Stand.`) : null,
-        isAdmin() ? h('div', { style: { marginTop: '.5rem' } }, h('button', { class: 'btn ghost sm', onclick: async () => {
-          if (!await confirmBox('Abrechnung rückgängig machen?', 'Der Zeitraum gilt danach wieder als nicht abgerechnet.', 'Rückgängig', { danger: true })) return;
-          await busy(null, () => rpc('a_unbill', { p_id: bl.run.id })); toast('Rückgängig gemacht'); viewBilling(year, sel);
-        } }, icon('undo', 15), 'Rückgängig machen')) : null);
-    } else {
-      const notOver = bl.end >= today;
-      const notPublished = !b.published_until || b.published_until < bl.end;
-      status = h('div', { class: 'banner ' + (notOver ? 'warn' : 'info') },
-        notOver ? 'Dieser Zeitraum ist noch nicht vorbei.' : 'Dieser Zeitraum ist noch nicht abgerechnet.',
-        notPublished ? ' Ein Teil der Pläne ist noch nicht veröffentlicht.' : '',
-        isAdmin() ? h('div', { style: { marginTop: '.5rem' } }, h('button', { class: 'btn green sm', onclick: async () => {
-          if (!await confirmBox(`${bl.label} ${year} als abgerechnet markieren?`,
-            `${total} Fahrten, ${chf(total * rate)}. Die Zahlen werden festgehalten, und die Pläne in diesem Zeitraum erhalten den Status «Abgerechnet».` +
-            (notOver ? ' Achtung: Der Zeitraum ist noch nicht vorbei.' : ''), 'Als abgerechnet markieren')) return;
-          await busy(null, () => rpc('a_bill', { p_start: bl.start, p_end: bl.end })); toast('Als abgerechnet markiert'); viewBilling(year, sel);
-        } }, icon('checkCircle', 16), 'Als abgerechnet markieren')) : null);
-    }
-    const table = h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Fahrer'), ms.map(m => h('th', { class: 'num' }, MONTHS[m - 1].slice(0, 3))), h('th', { class: 'num' }, 'Fahrten'), h('th', { class: 'num' }, 'Vergütung'))),
-      h('tbody', {}, rows.map(x => h('tr', {}, h('td', {}, h('b', {}, x.full_name || x.name)),
-        ms.map(m => h('td', { class: 'num' }, cnt.get(x.id + '|' + m) || '')),
-        h('td', { class: 'num' }, h('b', {}, tot(x.id, ms))), h('td', { class: 'num' }, chf(tot(x.id, ms) * rate))))),
-      h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), ms.map(m => h('td', { class: 'num' }, sumCol(m))),
-        h('td', { class: 'num' }, total), h('td', { class: 'num' }, chf(total * rate))))));
-    fill(box, chips, status, table,
+    fill(grid, months.map(x => {
+      const n = monthSum(x.m), on = sel.has(x.m);
+      return h('button', { class: 'bm' + (on ? ' on' : '') + (x.run ? ' billed' : '') + (x.future ? ' future' : ''), disabled: x.future,
+        'aria-pressed': on ? 'true' : 'false', onclick: () => toggle(x) },
+        h('span', { class: 'bm-check' }, on ? icon('check', 14) : null),
+        h('b', {}, MONTHS[x.m - 1]),
+        h('span', { class: 'bm-n' }, x.future ? '–' : `${n} Fahrten`),
+        h('span', { class: 'bm-st' }, x.run ? h('span', {}, icon('checkCircle', 13), ' abgerechnet') : x.running ? 'läuft noch' : x.future ? '' : n ? 'offen' : 'keine Fahrten'));
+    }));
+    const ms = [...sel].sort((a, b) => a - b);
+    const open = ms.filter(m => !months[m - 1].run);
+    const total = ms.reduce((s, m) => s + monthSum(m), 0), openTotal = open.reduce((s, m) => s + monthSum(m), 0);
+    fill(summary, ms.length
+      ? h('div', { class: 'grow' }, h('b', {}, ms.map(m => MONTHS[m - 1].slice(0, 3)).join(', ')),
+          h('div', { class: 'small muted' }, `${total} Fahrten · ${chf(total * rate)}` + (open.length < ms.length ? ` · davon schon abgerechnet: ${ms.length - open.length} Monat${ms.length - open.length === 1 ? '' : 'e'}` : '')))
+      : h('div', { class: 'grow muted' }, 'Tippe die Monate an, die du abrechnen möchtest.'),
+      ms.length ? h('button', { class: 'btn light sm', onclick: () => { sel.clear(); draw(); } }, 'Auswahl leeren') : null,
+      isAdmin() ? h('button', { class: 'btn green', disabled: !open.length, onclick: e => bill(e.currentTarget) }, icon('checkCircle', 18),
+        open.length ? `${open.length} Monat${open.length === 1 ? '' : 'e'} abrechnen · ${chf(openTotal * rate)}` : 'Abrechnen') : null);
+    if (!ms.length) { fill(tableBox); return; }
+    const done = runsOf(ms);
+    fill(tableBox,
+      done.map(r => h('div', { class: 'banner live', style: { marginBottom: '.6rem' } }, icon('checkCircle', 17),
+        ` ${fmtDate(r.start_date)} – ${fmtDate(r.end_date)} abgerechnet am ${fmtStamp(r.created_at)}${r.created_by ? ' von ' + r.created_by : ''}: ${r.trips} Fahrten, ${chf(+r.amount)}`,
+        +r.changed_after ? h('div', { class: 'small', style: { marginTop: '.35rem', color: 'var(--warn)', fontWeight: 650 } },
+          icon('alertTri', 15), ` Danach wurden ${r.changed_after} Einsätze geändert. Die Tabelle zeigt den aktuellen Stand.`) : null,
+        isAdmin() ? h('div', { style: { marginTop: '.45rem' } }, h('button', { class: 'btn ghost sm', onclick: async () => {
+          if (!await confirmBox('Abrechnung rückgängig machen?', `${fmtDate(r.start_date)} – ${fmtDate(r.end_date)} gilt danach wieder als nicht abgerechnet.`, 'Rückgängig', { danger: true })) return;
+          await busy(null, () => rpc('a_unbill', { p_id: r.id })); toast('Rückgängig gemacht'); viewBilling(year);
+        } }, icon('undo', 15), 'Rückgängig machen')) : null)),
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Fahrer'), ms.map(m => h('th', { class: 'num' }, MONTHS[m - 1].slice(0, 3))), h('th', { class: 'num' }, 'Fahrten'), h('th', { class: 'num' }, 'Vergütung'))),
+        h('tbody', {}, rows.map(x => h('tr', {}, h('td', {}, h('b', {}, x.full_name || x.name)),
+          ms.map(m => h('td', { class: 'num' }, cnt.get(x.id + '|' + m) || '')),
+          h('td', { class: 'num' }, h('b', {}, tot(x.id, ms))), h('td', { class: 'num' }, chf(tot(x.id, ms) * rate))))),
+        h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), ms.map(m => h('td', { class: 'num' }, monthSum(m))),
+          h('td', { class: 'num' }, total), h('td', { class: 'num' }, chf(total * rate)))))),
       others.length ? h('p', { class: 'small muted', style: { marginTop: '.8rem' } }, 'Nicht abgerechnet: ', others.map(x => `${x.name} (${tot(x.id, ms)} Fahrten)`).join(', ')) : null);
   };
 
   const exportXlsx = async () => {
+    const ms = [...sel].sort((a, b) => a - b);
+    if (!ms.length) return toast('Bitte zuerst Monate auswählen', true);
     await loadXlsx();
-    const bl = blocks[sel], ms = bl.ms;
     const head = ['Vorname Nachname', ...ms.map(m => MONTHS[m - 1]), 'Fahrten', 'Vergütung CHF'];
     const data = rows.map(x => [x.full_name || x.name, ...ms.map(m => cnt.get(x.id + '|' + m) || 0), tot(x.id, ms), tot(x.id, ms) * rate]);
-    const total = rows.reduce((s, x) => s + tot(x.id, ms), 0);
-    data.push(['Total', ...ms.map(m => rows.reduce((s, x) => s + (cnt.get(x.id + '|' + m) || 0), 0)), total, total * rate]);
-    const ws = XLSX.utils.aoa_to_sheet([[`Abrechnung Mahlzeitendienst ${bl.label} ${year}`],
-      [`CHF ${rate} pro Fahrt · ${bl.run ? 'abgerechnet am ' + fmtDate(bl.run.created_at) : 'Stand ' + fmtDate(today)}`], [], head, ...data]);
+    const total = ms.reduce((s, m) => s + monthSum(m), 0);
+    data.push(['Total', ...ms.map(monthSum), total, total * rate]);
+    const done = runsOf(ms);
+    const ws = XLSX.utils.aoa_to_sheet([[`Abrechnung Mahlzeitendienst ${ms.map(m => MONTHS[m - 1]).join(', ')} ${year}`],
+      [`CHF ${rate} pro Fahrt · ${done.length ? 'abgerechnet am ' + done.map(r => fmtDate(r.created_at)).join(', ') : 'Stand ' + fmtDate(today)}`], [], head, ...data]);
     ws['!cols'] = [{ wch: 26 }, ...ms.map(() => ({ wch: 10 })), { wch: 9 }, { wch: 14 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Abrechnung');
-    XLSX.writeFile(wb, `MZD-Abrechnung-${year}-${pad(ms[0])}-${pad(ms[ms.length - 1])}.xlsx`);
+    XLSX.writeFile(wb, `MZD-Abrechnung-${year}-${pad(ms[0])}${ms.length > 1 ? '-' + pad(ms[ms.length - 1]) : ''}.xlsx`);
   };
   const ySel = h('select', { style: { width: 'auto' }, onchange: e => (location.hash = '#/admin/abrechnung/' + e.target.value) },
     [year - 1, year, year + 1].map(y => h('option', { value: y, selected: y === year }, y)));
-  const nSel = h('select', { style: { width: 'auto' }, disabled: !isAdmin(), title: 'Abrechnungszeitraum',
-    onchange: async e => { await busy(null, () => rpc('a_set_setting', { p_key: 'billing_months', p_value: +e.target.value })); viewBilling(year); } },
-    [1, 2, 3, 4, 6, 12].map(n => h('option', { value: n, selected: n === N }, n === 1 ? 'monatlich' : n === 12 ? 'jährlich' : `alle ${n} Monate`)));
   draw();
   fill(body,
     h('div', { class: 's-head' }, h('h1', {}, 'Abrechnung'),
-      h('div', { class: 'row' }, ySel, h('label', { class: 'small muted' }, 'Abrechnung ', nSel), h('button', { class: 'btn green', onclick: exportXlsx }, icon('sheet', 18), 'Excel'))),
+      h('div', { class: 'row' }, ySel, h('button', { class: 'btn light', onclick: exportXlsx }, icon('sheet', 18), 'Excel'))),
     h('p', { class: 'muted small' }, `Gezählt werden alle Einsätze «1» · CHF ${rate} pro Fahrt · Bankverbindungen sind bewusst nicht im Tool gespeichert.` +
       (b.published_until ? ` Veröffentlichte Pläne bis ${fmtDate(b.published_until)}.` : '')),
-    box);
+    h('div', { class: 'card' }, h('h2', {}, `Monate ${year}`), grid, summary),
+    tableBox);
 }
 
 async function loadXlsx() {
@@ -756,7 +772,7 @@ async function viewSettings() {
         h('div', { class: 'field' }, h('label', {}, 'Einsatz Beginn (Kalender)'), fields.event_start),
         h('div', { class: 'field' }, h('label', {}, 'Einsatz Ende (Kalender)'), fields.event_end),
         h('div', { class: 'field full' }, h('label', {}, 'Ort im Kalendereintrag'), fields.event_location),
-        h('div', { class: 'field' }, h('label', {}, 'Abrechnung'), fields.billing_months, h('span', { class: 'hint' }, 'Wie viele Monate du jeweils zusammen abrechnest.'))),
+        h('div', { class: 'field' }, h('label', {}, 'Abrechnung'), fields.billing_months, h('span', { class: 'hint' }, 'So viele Monate sind auf der Abrechnungsseite schon ausgewählt. Du kannst die Auswahl dort jederzeit ändern.'))),
       h('button', { class: 'btn', onclick: async e => {
         await busy(e.target, async () => {
           for (const [k, el] of Object.entries(fields)) {
