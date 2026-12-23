@@ -343,9 +343,9 @@ function drawPeriod(body) {
         back ? h('button', { class: 'btn ghost sm', onclick: () => doStatus(back, 'Zurück zu «' + STATUS[back] + '»',
           p.status === 'veroeffentlicht' ? 'Der Plan ist dann für die Fahrer nicht mehr sichtbar.' : null) }, icon('undo', 16), 'Zurück') : null,
         !live && months.size > 1 && p.status !== 'entwurf' && next && next[0] !== 'veroeffentlicht'
-          ? h('button', { class: 'btn light sm', onclick: () => publishModal(p, months) }, icon('send', 16), 'Monate veröffentlichen') : null,
+          ? h('button', { class: 'btn light sm', onclick: () => publishModal(p, months, body) }, icon('send', 16), 'Monate veröffentlichen') : null,
         next ? h('button', { class: 'btn' + (next[0] === 'veroeffentlicht' ? ' green' : ''),
-          onclick: () => next[0] === 'veroeffentlicht' && months.size > 1 ? publishModal(p, months) : doStatus(...next) }, icon({ offen: 'megaphone', planung: 'lock', veroeffentlicht: 'send' }[next[0]], 18), next[1]) : null)),
+          onclick: () => next[0] === 'veroeffentlicht' && months.size > 1 ? publishModal(p, months, body) : doStatus(...next) }, icon({ offen: 'megaphone', planung: 'lock', veroeffentlicht: 'send' }[next[0]], 18), next[1]) : null)),
     h('div', { class: 'stepper' }, steps.map((s, i) => h('div', { class: 'st ' + (i < cur ? 'done' : i === cur ? 'now' : '') }, h('span', { class: 'num' }, i < cur ? icon('check', 13) : i + 1), STATUS[s]))),
     st.billed ? h('div', { class: 'banner info' }, icon('wallet', 17), ` Dieser Plan ist abgerechnet (${fmtStamp(st.billed)}). Änderungen sind weiterhin möglich, werden aber in der Abrechnung als «nach der Abrechnung geändert» angezeigt.`)
       : live ? h('div', { class: 'banner live' }, icon('checkCircle', 17), ' Dieser Plan ist veröffentlicht. Jede Änderung ist sofort für alle Fahrer sichtbar und wird protokolliert.') : null,
@@ -956,7 +956,7 @@ async function remindModal(p, btn) {
 }
 
 // ---------------- Monate veröffentlichen ----------------
-function publishModal(p, months) {
+function publishModal(p, months, body) {
   const keys = [...months.keys()];
   const sel = new Set(p.status === 'planung' ? keys : [keys[0]]);
   const box = h('div', { class: 'pub-months' });
@@ -995,7 +995,8 @@ function publishModal(p, months) {
   go.onclick = async () => {
     const newId = await busy(go, () => rpc('s_publish_months', { p_period: p.id, p_months: [...sel] }));
     m.close(); toast('Veröffentlicht');
-    location.hash = '#/admin/periode/' + newId;
+    if (newId === p.id) { await loadPeriod(p.id); st.mode = 'plan'; drawPeriod(body); }
+    else location.hash = '#/admin/periode/' + newId;
   };
   draw();
 }

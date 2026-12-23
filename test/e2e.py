@@ -128,7 +128,7 @@ with sync_playwright() as p:
     page.click('.modal button.primary')
     page.wait_for_timeout(800)
     page.click('text=Plan veröffentlichen')
-    page.click('.modal button.primary')
+    page.wait_for_selector('.pub-months'); page.click('.modal button.green')
     page.wait_for_selector('text=Dieser Plan ist veröffentlicht')
     shot(page, '23-published')
 
