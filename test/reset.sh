@@ -16,5 +16,6 @@ $P -d mzd -f supabase/migrations/007_abrechnung_status.sql
 $P -d mzd -f supabase/migrations/008_tausch_ferien_erinnerung.sql
 $P -d mzd -f supabase/migrations/009_einladung_freigeschaltet.sql
 $P -d mzd -f supabase/migrations/010_monate_veroeffentlichen.sql
+$P -d mzd -f supabase/migrations/011_profilbild.sql
 $P -d mzd -c "update public.staff set approved = true"
 echo reset-ok

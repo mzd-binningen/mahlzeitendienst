@@ -7,6 +7,8 @@ import { icon } from './icons.js';
 import { themeButton, themeControl } from './theme.js';
 import { renderBubbles } from './driver.js';
 import { pushCard } from './push.js';
+import { loadAvatars, avatar, avatarsNow, setOwnAvatar } from './avatar.js';
+const staffAvatars = (force) => loadAvatars(() => rpc('s_avatars'), force);
 
 let me = null;          // { email, name, role }
 let openReq = 0;
@@ -216,7 +218,7 @@ async function viewPeriod(id, month) {
   drawPeriod(body);
 }
 async function loadPeriod(id) {
-  const data = await rpc('s_period', { p_period: id });
+  const [data] = await Promise.all([rpc('s_period', { p_period: id }), staffAvatars()]);
   if (!st.data || st.data.period.id !== id) st.mode = data.period.status === 'offen' ? 'wish' : 'plan';
   st.data = data;
   st.cells = new Map(data.cells.map(c => [key(c.t, c.d), { w: c.w, p: c.p, n: c.n }]));
@@ -533,14 +535,19 @@ async function viewDrivers() {
   const body = h('div', {}, loading());
   mount(shell('fahrer', body));
   let list;
-  try { list = await rpc('s_drivers'); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
+  try { [list] = await Promise.all([rpc('s_drivers'), staffAvatars(true)]); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
   fill(body, 
     h('div', { class: 's-head' }, h('h1', {}, 'Fahrerinnen & Fahrer'),
       isAdmin() ? h('button', { class: 'btn', onclick: () => driverModal({ active: true, billable: true }) }, icon('userPlus', 18), 'Neue Person') : null),
     h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Notiz'), h('th', {}, 'Zugang'), h('th', {}, ''))),
       h('tbody', {}, list.map(x => h('tr', { class: x.active ? '' : 'inactive' },
-        h('td', {}, h('b', {}, x.display_name), x.billable ? null : h('div', { class: 'small muted' }, 'nicht abgerechnet'), x.active ? null : h('div', { class: 'small' }, 'inaktiv')),
+        h('td', {}, h('div', { class: 'name-cell' }, avatar(x.id, x.display_name, 'avatar sm'),
+          h('div', {}, h('b', {}, x.display_name), x.billable ? null : h('div', { class: 'small muted' }, 'nicht abgerechnet'), x.active ? null : h('div', { class: 'small' }, 'inaktiv'),
+            avatarsNow()[x.id] ? h('button', { class: 'link-btn small', onclick: async () => {
+              if (!await confirmBox(`Profilbild von ${x.display_name} entfernen?`, 'Die Person kann danach unter «Konto» ein neues Bild wählen.', 'Entfernen', { danger: true })) return;
+              await busy(null, () => rpc('s_remove_avatar', { p_driver: x.id })); setOwnAvatar(x.id, null); toast('Profilbild entfernt'); viewDrivers();
+            } }, 'Bild entfernen') : null))),
         h('td', { class: 'small muted' }, x.note || ''),
         h('td', { class: 'small' }, x.locked ? h('span', { class: 'pill red' }, 'gesperrt') : x.has_pin ? (x.last_login ? 'zuletzt ' + fmtDate(x.last_login) : h('span', { class: 'muted' }, 'noch nie angemeldet')) : h('span', { class: 'pill amber' }, 'kein PIN')),
         h('td', { class: 'nowrap' },
@@ -832,14 +839,14 @@ async function viewMessages(sel) {
   const body = h('div', {}, loading());
   mount(shell('nachrichten', body));
   let t;
-  try { t = await rpc('s_threads'); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
+  try { [t] = await Promise.all([rpc('s_threads'), staffAvatars()]); } catch (e) { fill(body, h('div', { class: 'banner warn' }, errText(e))); return; }
   const narrow = window.innerWidth < 900;
   const listEl = h('div', { class: 'thread-list card' },
     h('a', { class: 'thread' + (sel === 'alle' ? ' on' : ''), href: '#/admin/nachrichten/alle' },
       h('span', { class: 'avatar all' }, icon('megaphone', 18)),
       h('div', { class: 'grow' }, h('b', {}, 'Mitteilung an alle'), h('div', { class: 'small muted t-last' }, t.broadcasts[0] ? t.broadcasts[0].body : 'An alle Fahrerinnen und Fahrer schreiben'))),
     t.threads.map(x => h('a', { class: 'thread' + (sel === x.driver_id ? ' on' : '') + (x.active ? '' : ' inactive'), href: '#/admin/nachrichten/' + x.driver_id },
-      h('span', { class: 'avatar' }, initials(x.name)),
+      avatar(x.driver_id, x.name),
       h('div', { class: 'grow' }, h('div', { class: 'row between' }, h('b', {}, x.name), x.last_at ? h('span', { class: 'small muted' }, fmtShortStamp(x.last_at)) : null),
         h('div', { class: 'small muted t-last' }, x.last_body ? (x.last_from_staff ? 'Du: ' : '') + x.last_body : 'Noch keine Nachrichten')),
       +x.unread ? h('span', { class: 'badge' }, x.unread) : null)));

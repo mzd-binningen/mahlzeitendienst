@@ -8,6 +8,8 @@ import { installHint, installNow, isStandalone } from './install.js';
 import { icon } from './icons.js';
 import { pushCard, pushHint } from './push.js';
 import { themeControl } from './theme.js';
+import { loadAvatars, avatar, avatarsNow, pickImage, setOwnAvatar } from './avatar.js';
+const myAvatars = (force) => loadAvatars(() => driver.call('d_avatars'), force);
 
 
 function shell(active, ...content) {
@@ -115,12 +117,12 @@ const secTitle = (ico, text, extra) => h('div', { class: 'sec-title' }, icon(ico
 export async function viewHome() {
   if (!driver.token) { location.hash = '#/'; return; }
   const body = h('div', {}, h('p', { class: 'muted' }, 'Wird geladen …'));
-  const hello = () => h('h1', { class: 'd-hello' }, `Hallo ${driver.name || ''}`);
+  const hello = () => h('h1', { class: 'd-hello' + (avatarsNow()[driver.id] ? ' with-av' : '') }, avatarsNow()[driver.id] ? avatar(driver.id, driver.name, 'avatar me-av') : null, `Hallo ${driver.name || ''}`);
   mount(shell('home', hello(), body));
   let data, extra;
-  try { [data, extra] = await Promise.all([driver.call('d_home'), driver.call('d_home_extra')]); homeCache = data; }
+  try { [data, extra] = await Promise.all([driver.call('d_home'), driver.call('d_home_extra'), myAvatars()]); homeCache = data; }
   catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
-  if (unreadMsg !== extra.unread) { unreadMsg = extra.unread; mount(shell('home', hello(), body)); }
+  if (unreadMsg !== extra.unread || avatarsNow()[driver.id]) { unreadMsg = extra.unread; mount(shell('home', hello(), body)); }
 
   const settings = unwrapSettings(data.settings);
   const next = data.next;
@@ -373,7 +375,7 @@ export async function viewPlan() {
   const remount = () => mount(planState.view === 'table' ? shell('plan', 'wide', body) : shell('plan', body));
   remount();
   let data;
-  try { data = await driver.call('d_plans'); } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
+  try { [data] = await Promise.all([driver.call('d_plans'), myAvatars()]); } catch (e) { fill(body, h('div', { class: 'card alert' }, errText(e))); return; }
   if (!data.periods.length) { fill(body, h('h1', {}, 'Einsatzplan'), h('div', { class: 'card' }, 'Es ist noch kein Plan veröffentlicht.')); return; }
 
   const cells = new Map();
@@ -554,13 +556,34 @@ export async function viewForm(periodId) {
 }
 
 // ---------------- Konto ----------------
-export function viewKonto() {
+export async function viewKonto() {
   if (!driver.token) { location.hash = '#/'; return; }
   const oldPin = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'current-password' });
   const newPin = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'new-password' });
   const newPin2 = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'new-password' });
+  const avBox = h('div', { class: 'av-edit' });
+  const drawAv = () => {
+    const has = !!avatarsNow()[driver.id];
+    fill(avBox, avatar(driver.id, driver.name, 'avatar av-big'),
+      h('div', { class: 'av-actions' },
+        h('button', { class: 'btn', onclick: async e => {
+          let url;
+          try { url = await pickImage(); } catch (err) { return toast(err.message, true); }
+          if (!url) return;
+          await busy(e.target, () => driver.call('d_set_avatar', { p_data: url }));
+          setOwnAvatar(driver.id, url); drawAv(); toast('Profilbild gespeichert');
+        } }, icon('camera', 18), has ? 'Anderes Foto' : 'Foto wählen'),
+        has ? h('button', { class: 'btn ghost', onclick: async e => {
+          if (!await confirmBox('Profilbild entfernen?', 'Dann erscheinen wieder deine Anfangsbuchstaben.', 'Entfernen')) return;
+          await busy(e.target, () => driver.call('d_set_avatar', { p_data: null }));
+          setOwnAvatar(driver.id, null); drawAv(); toast('Profilbild entfernt');
+        } }, 'Entfernen') : null));
+  };
   mount(shell('konto',
     h('h1', { class: 'd-hello' }, driver.name),
+    h('div', { class: 'card' }, h('h2', {}, 'Profilbild'),
+      h('p', { class: 'small muted' }, 'Freiwillig. Dein Bild sehen nur angemeldete Fahrerinnen und Fahrer und das Büro, zum Beispiel im Einsatzplan. Auf der Anmeldeseite mit den Namen erscheint es nicht.'),
+      avBox),
     pushCard('driver'),
     h('div', { class: 'card' }, h('h2', {}, 'Darstellung'),
       h('p', { class: 'small muted' }, 'Hell, dunkel oder automatisch wie dein Handy.'), themeControl()),
@@ -599,6 +622,9 @@ export function viewKonto() {
       try { await driver.call('d_logout'); } catch { }
       driver.clear(); location.hash = '#/';
     } }, 'Abmelden')));
+  drawAv();
+  await myAvatars(true);
+  drawAv();
 }
 
 // Beschreibung einer Planänderung in Alltagssprache

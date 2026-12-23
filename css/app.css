@@ -822,6 +822,21 @@ html[data-theme="dark"] .bm-check { background: transparent; border-color: rgba(
 
 .pub-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .55rem; margin: .4rem 0 .6rem; }
 
+/* ---------- Profilbilder ---------- */
+.has-img { background: #dfe7f1 !important; overflow: hidden; padding: 0; }
+.has-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.av-edit { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; }
+.avatar.av-big { width: 96px; height: 96px; font-size: 1.9rem; }
+.av-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.d-hello.with-av { display: flex; align-items: center; gap: .7rem; }
+.avatar.me-av { width: 46px; height: 46px; box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(21, 79, 144, .25); }
+.avatar.sm { width: 34px; height: 34px; font-size: .78rem; }
+.name-cell { display: flex; align-items: center; gap: .65rem; }
+.name-cell .link-btn { display: block; margin-top: 2px; font-size: .78rem; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--warn); cursor: pointer; font: inherit; text-decoration: underline; }
+html[data-theme="dark"] .has-img { background: #22324a !important; }
+html[data-theme="dark"] .avatar.me-av { box-shadow: 0 0 0 3px #0b1420; }
+
 /* ---------- Responsiv ---------- */
 /* Desktop: Startseite zweispaltig */
 @media (min-width: 980px) {

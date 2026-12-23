@@ -3,6 +3,7 @@
 // eigene Spalte hervorgehoben, Fadenkreuz beim Überfahren, Besetzung als Balken.
 import { h, d, WD, MONTHS, todayIso, weekNo, initials } from './ui.js';
 import { icon } from './icons.js';
+import { avatar } from './avatar.js';
 
 export const key = (date, driverId) => date + '|' + driverId;
 
@@ -25,7 +26,7 @@ export function planTable(opts) {
   const thead = h('thead', {}, h('tr', {},
     h('th', { class: 'date' }, 'Datum'),
     drivers.map((dr, i) => h('th', { class: dr.id === meId ? 'me' : null, title: dr.name, 'data-ci': i },
-      h('span', { class: 'av' }, initials(dr.name)), dr.name)),
+      avatar(dr.id, dr.name, 'av'), dr.name)),
     h('th', {}, 'Besetzt')));
   const tbody = h('tbody');
   let lastWeek = null;
