@@ -342,7 +342,10 @@ function drawPeriod(body) {
       h('div', { class: 'row' },
         back ? h('button', { class: 'btn ghost sm', onclick: () => doStatus(back, 'Zurück zu «' + STATUS[back] + '»',
           p.status === 'veroeffentlicht' ? 'Der Plan ist dann für die Fahrer nicht mehr sichtbar.' : null) }, icon('undo', 16), 'Zurück') : null,
-        next ? h('button', { class: 'btn' + (next[0] === 'veroeffentlicht' ? ' green' : ''), onclick: () => doStatus(...next) }, icon({ offen: 'megaphone', planung: 'lock', veroeffentlicht: 'send' }[next[0]], 18), next[1]) : null)),
+        !live && months.size > 1 && p.status !== 'entwurf' && next && next[0] !== 'veroeffentlicht'
+          ? h('button', { class: 'btn light sm', onclick: () => publishModal(p, months) }, icon('send', 16), 'Monate veröffentlichen') : null,
+        next ? h('button', { class: 'btn' + (next[0] === 'veroeffentlicht' ? ' green' : ''),
+          onclick: () => next[0] === 'veroeffentlicht' && months.size > 1 ? publishModal(p, months) : doStatus(...next) }, icon({ offen: 'megaphone', planung: 'lock', veroeffentlicht: 'send' }[next[0]], 18), next[1]) : null)),
     h('div', { class: 'stepper' }, steps.map((s, i) => h('div', { class: 'st ' + (i < cur ? 'done' : i === cur ? 'now' : '') }, h('span', { class: 'num' }, i < cur ? icon('check', 13) : i + 1), STATUS[s]))),
     st.billed ? h('div', { class: 'banner info' }, icon('wallet', 17), ` Dieser Plan ist abgerechnet (${fmtStamp(st.billed)}). Änderungen sind weiterhin möglich, werden aber in der Abrechnung als «nach der Abrechnung geändert» angezeigt.`)
       : live ? h('div', { class: 'banner live' }, icon('checkCircle', 17), ' Dieser Plan ist veröffentlicht. Jede Änderung ist sofort für alle Fahrer sichtbar und wird protokolliert.') : null,
@@ -950,4 +953,49 @@ async function remindModal(p, btn) {
         m.close(); toast(`Erinnerung an ${r.with_push} Person${r.with_push === 1 ? '' : 'en'} gesendet`);
       } }, icon('bell', 16), 'Jetzt senden') : null),
   ]);
+}
+
+// ---------------- Monate veröffentlichen ----------------
+function publishModal(p, months) {
+  const keys = [...months.keys()];
+  const sel = new Set(p.status === 'planung' ? keys : [keys[0]]);
+  const box = h('div', { class: 'pub-months' });
+  const info = h('p', { class: 'small muted' });
+  const go = h('button', { class: 'btn green' });
+  const contiguousEdge = () => {
+    const idx = keys.map((k, i) => sel.has(k) ? i : -1).filter(i => i >= 0);
+    if (!idx.length) return false;
+    const ok = idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+    return ok && (idx[0] === 0 || idx[idx.length - 1] === keys.length - 1);
+  };
+  const draw = () => {
+    fill(box, keys.map(k => {
+      const ds = months.get(k).filter(x => !x.closed);
+      const fahrten = ds.reduce((n, x) => n + istCount(st.cells, x.date, st.data.drivers), 0);
+      const soll = ds.reduce((n, x) => n + x.required, 0);
+      return h('button', { class: 'bm' + (sel.has(k) ? ' on' : ''), onclick: () => { sel.has(k) ? sel.delete(k) : sel.add(k); draw(); } },
+        h('span', { class: 'bm-check' }, sel.has(k) ? icon('check', 14) : null),
+        h('b', {}, MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4)),
+        h('span', { class: 'bm-n' }, `${fahrten} von ${soll} Einsätzen besetzt`),
+        h('span', { class: 'bm-st' }, fahrten < soll ? `${soll - fahrten} fehlen noch` : 'vollständig'));
+    }));
+    const all = sel.size === keys.length, ok = contiguousEdge();
+    go.disabled = !ok;
+    info.textContent = !sel.size ? 'Bitte mindestens einen Monat wählen.'
+      : !ok ? 'Bitte Monate am Anfang oder am Ende der Periode wählen, die direkt aufeinander folgen.'
+      : all ? 'Der ganze Plan wird veröffentlicht und ist sofort für alle Fahrer:innen sichtbar.'
+      : `Die gewählten Monate werden als eigene Periode veröffentlicht und sind sofort für alle sichtbar. Der Rest bleibt, wie er ist${p.status === 'offen' ? ' – die Umfrage läuft dort weiter' : ''}.`;
+    go.replaceChildren(icon('send', 17), document.createTextNode(all ? ' Ganzen Plan veröffentlichen' : ` ${[...sel].sort().map(k => MONTHS[+k.slice(5) - 1]).join(', ')} veröffentlichen`));
+  };
+  const m = modal([
+    h('h2', {}, 'Welche Monate veröffentlichen?'),
+    box, info,
+    h('div', { class: 'actions' }, h('button', { class: 'btn light', onclick: () => m.close() }, 'Abbrechen'), go),
+  ]);
+  go.onclick = async () => {
+    const newId = await busy(go, () => rpc('s_publish_months', { p_period: p.id, p_months: [...sel] }));
+    m.close(); toast('Veröffentlicht');
+    location.hash = '#/admin/periode/' + newId;
+  };
+  draw();
 }

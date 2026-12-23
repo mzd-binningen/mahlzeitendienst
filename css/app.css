@@ -799,7 +799,7 @@ html[data-theme="dark"] .sheet .brand .word span, html[data-theme="dark"] .print
 .bm { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .65rem .75rem; border-radius: 14px; font: inherit; text-align: left; cursor: pointer;
   border: 1.5px solid rgba(21, 79, 144, .16); background: rgba(255, 255, 255, .55); color: var(--ink); transition: border-color .15s, background .15s; }
 .bm:hover:not(:disabled) { border-color: var(--blue-2); }
-.bm b { font-size: .98rem; }
+.bm b { font-size: .98rem; padding-right: 1.5rem; }
 .bm-n { font-size: .82rem; }
 .bm-st { font-size: .74rem; color: var(--muted); display: inline-flex; align-items: center; gap: .15rem; min-height: 1em; }
 .bm.billed { background: var(--c1-bg); border-color: rgba(0, 132, 62, .25); }
@@ -818,6 +818,8 @@ html[data-theme="dark"] .bm.billed { background: rgba(31, 174, 98, .14); }
 html[data-theme="dark"] .bm-check { background: transparent; border-color: rgba(255, 255, 255, .3); }
 @media (max-width: 900px) { .bill-months { grid-template-columns: repeat(4, 1fr); } }
 @media (max-width: 560px) { .bill-months { grid-template-columns: repeat(3, 1fr); } .bill-summary .btn.green { width: 100%; justify-content: center; } }
+
+.pub-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .55rem; margin: .4rem 0 .6rem; }
 
 /* ---------- Responsiv ---------- */
 /* Desktop: Startseite zweispaltig */
