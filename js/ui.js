@@ -45,7 +45,7 @@ export function errText(e) {
 export function modal(content, { wide = false, onClose } = {}) {
   const bg = h('div', { class: 'modal-bg' });
   const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' });
-  box.append(...[].concat(content));
+  box.append(...[].concat(content).flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
   bg.append(box);
   const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
   const onKey = e => { if (e.key === 'Escape') close(); };

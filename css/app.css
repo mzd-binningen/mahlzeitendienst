@@ -387,6 +387,7 @@ html[data-theme="dark"] .status.abgerechnet { background: rgba(170, 140, 230, .1
 .banner.warn { background: rgba(255, 242, 211, .85); color: #5c3c00; }
 .saving { font-size: .8rem; color: var(--muted); min-width: 7em; text-align: right; }
 
+[hidden] { display: none !important; }
 .field { display: flex; flex-direction: column; gap: .28rem; margin-bottom: .85rem; }
 .field label { font-weight: 650; font-size: .88rem; }
 .field .hint { font-size: .8rem; color: var(--muted); }
