@@ -160,6 +160,6 @@ export function brand(size = '', href = null) {
 export function pageSize(orientation) {
   let st = document.getElementById('page-size');
   if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.append(st); }
-  st.textContent = orientation === 'landscape-print' ? '@page { size: 297mm 210mm; margin: 0; }'
+  st.textContent = orientation === 'landscape-print' ? '@page { size: A4 landscape; margin: 0; }'
     : `@page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '8mm' : '12mm'}; }`;
 }

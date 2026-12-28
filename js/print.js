@@ -1,5 +1,5 @@
 // Druckansicht: pro Monat ein sauberes A4-Querformat (297 × 210 mm)
-import { h, mount, errText, fmtStamp, d, WD, MONTHS, weekNo, brand, pageSize } from './ui.js';
+import { h, mount, errText, fmtStamp, d, WD, MONTHS, weekNo, brand, pageSize, toast } from './ui.js';
 import { icon } from './icons.js';
 import { driver } from './api.js';
 import { staffPrintData } from './staff.js';
@@ -36,9 +36,10 @@ export async function viewPrint(periodId, month) {
   const stage = h('div', { class: 'sheet-stage' }, sheets);
   mount(h('div', { class: 'print-view' },
     h('div', { class: 'print-bar no-print' },
-      h('button', { class: 'btn', onclick: () => window.print() }, icon('printer', 18), 'Drucken / Als PDF speichern'),
+      h('button', { class: 'btn', onclick: e => downloadPdf(e.currentTarget, stage, fileName(period.title, keys)) }, icon('download', 18), 'PDF herunterladen'),
+      h('button', { class: 'btn light', onclick: () => window.print() }, icon('printer', 18), 'Drucken'),
       h('button', { class: 'btn light', onclick: () => (history.length > 1 ? history.back() : window.close()) }, 'Schliessen'),
-      h('span', { class: 'small muted' }, `${sheets.length} Seite${sheets.length > 1 ? 'n' : ''} · A4 quer · im Druckdialog «Als PDF speichern» wählen, um das PDF z. B. in Teams abzulegen.`)),
+      h('span', { class: 'small muted' }, `${sheets.length} Seite${sheets.length > 1 ? 'n' : ''} · A4 quer · «PDF herunterladen» ergibt immer ein PDF im Querformat, z. B. für Teams. Beim Drucken im Druckdialog «Querformat» wählen, falls der Drucker es nicht selbst tut.`)),
     stage));
   // Bildschirmvorschau: Blätter auf Fensterbreite verkleinern
   const fit = () => {
@@ -46,6 +47,43 @@ export async function viewPrint(periodId, month) {
     stage.style.setProperty('--s', Math.min(1, (stage.clientWidth - 24) / sheetPx));
   };
   fit(); window.addEventListener('resize', fit);
+  stage._fit = fit;
+}
+
+function fileName(title, keys) {
+  const t = keys.length === 1 ? (() => { const [y, m] = keys[0].split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; })() : title;
+  return 'MZD-Einsatzplan-' + String(t).normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') + '.pdf';
+}
+
+const loadScript = src => new Promise((res, rej) => {
+  const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Laden fehlgeschlagen')); document.head.append(s);
+});
+
+// Echtes PDF im Querformat, unabhängig vom Browser und Drucker
+async function downloadPdf(btn, stage, name) {
+  const label = btn.innerHTML;
+  btn.disabled = true; btn.textContent = 'PDF wird erstellt …';
+  try {
+    if (!window.jspdf) await loadScript('vendor/jspdf.umd.min.js');
+    if (!window.html2canvas) await loadScript('vendor/html2canvas.min.js');
+    const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    stage.style.setProperty('--s', 1);
+    stage.classList.add('pdf-capture');
+    const sheets = [...stage.querySelectorAll('.sheet')];
+    for (let i = 0; i < sheets.length; i++) {
+      const canvas = await window.html2canvas(sheets[i], { scale: 3, backgroundColor: '#ffffff', logging: false, useCORS: true });
+      if (i) pdf.addPage('a4', 'landscape');
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+    }
+    pdf.save(name);
+  } catch (e) {
+    toast('Das PDF konnte nicht erstellt werden. Bitte «Drucken» verwenden und «Querformat» wählen.', true);
+    console.error(e);
+  } finally {
+    stage.classList.remove('pdf-capture');
+    stage._fit && stage._fit();
+    btn.disabled = false; btn.innerHTML = label;
+  }
 }
 
 function sheet(mk, monthDays, drivers, cells, version, draft) {

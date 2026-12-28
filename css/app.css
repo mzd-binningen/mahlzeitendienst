@@ -615,6 +615,9 @@ textarea { min-height: 90px; resize: vertical; }
 .sh-legend .lg { display: inline-flex; align-items: center; gap: 1.3mm; }
 .sh-legend .pc { display: inline-block; min-width: 6.5mm; height: 4.2mm; line-height: 4.2mm; border-radius: 1mm; text-align: center; font-weight: 800; font-size: 7.4pt; padding: 0 .8mm; box-sizing: border-box; }
 .sh-legend .pc-E { line-height: 3.6mm !important; }
+/* html2canvas misst Tabellenziffern falsch: beim PDF-Erstellen normale Ziffern */
+.pdf-capture .ptable, .pdf-capture .sheet { font-variant-numeric: normal; }
+
 @media print {
   .print-view .print-bar { display: none !important; }
   .sheet-stage { padding: 0; }
