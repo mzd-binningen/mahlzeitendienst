@@ -825,6 +825,12 @@ html[data-theme="dark"] .bm-check { background: transparent; border-color: rgba(
 
 .pub-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .55rem; margin: .4rem 0 .6rem; }
 
+/* ---------- Teams-Text ---------- */
+.teams-preview { border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1.1rem; max-height: 46vh; overflow: auto; background: var(--glass-strong); font-size: .92rem; line-height: 1.45; outline: none; }
+.teams-preview:focus { border-color: var(--blue); }
+.teams-preview p { margin: 0 0 .5rem; }
+.teams-preview ul { margin: 0 0 .9rem; padding-left: 1.3rem; }
+
 /* ---------- Profilbilder ---------- */
 .has-img { background: #dfe7f1 !important; overflow: hidden; padding: 0; }
 .has-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }

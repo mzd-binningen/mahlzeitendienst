@@ -205,6 +205,76 @@ function newPeriodModal(periods) {
       } }, 'Erstellen'))]);
 }
 
+// ---------------- Teams-Text für unterbesetzte Tage ----------------
+function teamsModal(p, days, drivers) {
+  const months = monthsOf(days);
+  const today = todayIso();
+  const nowMk = todayIso().slice(0, 7);
+  const opt = { range: st.month === 'alle' ? 'alle' : (st.month < nowMk && months.has(nowMk) ? nowMk : st.month), future: true };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const link = location.origin + location.pathname;
+  const preview = h('div', { class: 'teams-preview', contenteditable: 'true', spellcheck: 'false' });
+  const info = h('p', { class: 'small muted' });
+  const rangeBox = h('div', { class: 'row', style: { flexWrap: 'wrap' } });
+  const futureBox = h('input', { type: 'checkbox', checked: true, onchange: e => { opt.future = e.target.checked; draw(); } });
+
+  const draw = () => {
+    fill(rangeBox, [...months.keys()].map(mk => h('button', { class: 'chip' + (opt.range === mk ? ' on' : ''), onclick: () => { opt.range = mk; draw(); } }, MONTHS[+mk.slice(5) - 1])),
+      months.size > 1 ? h('button', { class: 'chip' + (opt.range === 'alle' ? ' on' : ''), onclick: () => { opt.range = 'alle'; draw(); } }, 'Ganze Periode') : null);
+    const list = (opt.range === 'alle' ? days : months.get(opt.range) || [])
+      .filter(x => !x.closed && (!opt.future || x.date >= today))
+      .map(x => ({ day: x, on: drivers.filter(dr => (st.cells.get(key(x.date, dr.id)) || {}).p === '1').map(dr => dr.name) }))
+      .filter(x => x.on.length < x.day.required);
+    const label = opt.range === 'alle' ? p.title : `${MONTHS[+opt.range.slice(5) - 1]} ${opt.range.slice(0, 4)}`;
+    if (!list.length) {
+      preview.innerHTML = `<p>Im ${esc(label)} sind alle Tage besetzt${opt.future ? ' (ab heute)' : ''}. Es braucht keinen Aufruf.</p>`;
+      info.textContent = 'Keine unterbesetzten Tage gefunden.';
+      return;
+    }
+    const parts = [`<p><b>Mahlzeitendienst – wir suchen noch Fahrerinnen und Fahrer (${esc(label)})</b></p>`,
+      `<p>Hallo zusammen<br>An diesen Tagen fehlt uns noch jemand. Der Einsatz ist jeweils von 11 bis 13 Uhr.</p>`];
+    for (const { day, on } of list) {
+      const miss = day.required - on.length;
+      parts.push(`<p><b>${esc(fmtFull(day.date))}</b><br>Es braucht ${day.required} Fahrer:innen, es fehl${miss === 1 ? 't' : 'en'} noch ${miss}.` +
+        (day.note ? `<br><i>${esc(day.note)}</i>` : '') + `<br>Bereits eingeteilt:</p>` +
+        `<ul>${on.length ? on.map(n => `<li>${esc(n)}</li>`).join('') : '<li>noch niemand</li>'}</ul>`);
+    }
+    parts.push(`<p>Wer an einem dieser Tage fahren kann, trägt sich bitte im Tool ein oder meldet sich im Büro. Vielen Dank!<br><a href="${esc(link)}">${esc(link)}</a></p>`);
+    preview.innerHTML = parts.join('');
+    const total = list.reduce((a, x) => a + x.day.required - x.on.length, 0);
+    info.textContent = `${list.length} Tag${list.length > 1 ? 'e' : ''} unterbesetzt, insgesamt fehl${total === 1 ? 't 1 Einsatz' : `en ${total} Einsätze`}. Du kannst den Text unten noch anpassen.`;
+  };
+
+  // Text so aufbereiten, dass Teams beim Einfügen echte Aufzählungspunkte zeigt
+  const plain = () => {
+    const out = [];
+    for (const el of preview.childNodes) {
+      if (el.nodeName === 'UL') { if (out[out.length - 1] === '') out.pop(); for (const li of el.querySelectorAll('li')) out.push('• ' + li.innerText.trim()); out.push(''); }
+      else { const t = (el.innerText ?? el.textContent).trim(); if (t) out.push(t, ''); }
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  };
+  const copy = async btn => {
+    const html = preview.innerHTML, text = plain();
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    } catch {
+      try { await navigator.clipboard.writeText(text); }
+      catch { const r = document.createRange(); r.selectNodeContents(preview); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); sel.removeAllRanges(); }
+    }
+    toast('Text kopiert – jetzt in Teams einfügen');
+    btn.textContent = 'Kopiert ✓'; setTimeout(() => { btn.textContent = 'Text kopieren'; }, 2000);
+  };
+
+  const m = modal([h('h2', {}, 'Teams-Text: unterbesetzte Tage'),
+    h('div', { class: 'field' }, h('label', {}, 'Zeitraum'), rangeBox),
+    h('label', { class: 'check' }, futureBox, 'Nur Tage ab heute'),
+    info, preview,
+    h('div', { class: 'actions' }, h('button', { class: 'btn light', onclick: () => m.close() }, 'Schliessen'),
+      h('button', { class: 'btn primary', onclick: e => copy(e.currentTarget) }, 'Text kopieren'))], { wide: true });
+  draw();
+}
+
 // ---------------- Planung ----------------
 const st = { data: null, cells: null, mode: 'plan', month: null, reqs: new Set(), pending: 0 };
 
@@ -332,6 +402,7 @@ function drawPeriod(body) {
       h('button', { class: st.month === 'alle' ? 'on' : '', onclick: () => { st.month = 'alle'; drawPeriod(body); } }, 'Alle')),
     st.mode === 'plan' ? h('button', { class: 'btn light sm', onclick: () => autoPlan(p, days, drivers, body) }, icon('sparkles', 17), 'Vorschlag erstellen') : null,
     h('a', { class: 'btn light sm', href: `#/druck/${p.id}/${st.month === 'alle' ? '' : st.month}`, target: '_blank' }, icon('printer', 17), 'Drucken / PDF'),
+    st.mode === 'plan' ? h('button', { class: 'btn light sm', onclick: () => teamsModal(p, days, drivers) }, icon('megaphone', 17), 'Teams-Text') : null,
     h('button', { class: 'btn ghost sm', onclick: () => editPeriodModal(p, body) }, icon('pencil', 16), 'Periode'),
     live ? h('button', { class: 'btn ghost sm', onclick: () => logModal(p) }, icon('history', 16), 'Änderungen') : null,
     h('span', { class: 'grow' }), saving);
