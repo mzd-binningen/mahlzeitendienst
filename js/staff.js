@@ -238,7 +238,7 @@ function teamsModal(p, days, drivers) {
       const miss = day.required - on.length;
       const wd = fmtFull(day.date).split(',')[0];
       const who = on.length ? `es fahr${on.length === 1 ? 't' : 'en'} ${und(on)}` : 'es fährt noch niemand';
-      return `<li>${esc(wd)}, ${esc(fmtDate(day.date))}, ${miss} Fahrer benötigt, ${esc(who)}${day.note ? ` (${esc(day.note)})` : ''}</li>`;
+      return `<li>${esc(wd)}, ${esc(fmtDate(day.date))}, es braucht noch ${miss} Fahrer, ${esc(who)}${day.note ? ` (${esc(day.note)})` : ''}</li>`;
     });
     parts.push(`<ul>${items.join('')}</ul>`);
     parts.push(`<p>Wer an einem dieser Tage fahren kann, trägt sich bitte im Tool ein oder meldet sich im Büro. Vielen Dank!<br><a href="${esc(link)}">${esc(link)}</a></p>`);
