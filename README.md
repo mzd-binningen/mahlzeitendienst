@@ -30,3 +30,6 @@ Codes wie im bisherigen Excel: `1` Einsatz · `E` Ersatz · `F` abwesend · `K` 
 ## Lokal testen
 
 `test/` enthält einen Nachbau der benötigten Supabase-Teile für Postgres und einen Playwright-Durchlauf aller Rollen.
+
+## Update veröffentlichen
+Vor jedem Commit `python3 scripts/version.py` ausführen. Das setzt eine neue Versionsnummer in `index.html`, damit alle sofort die neue Version bekommen.

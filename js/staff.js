@@ -402,7 +402,7 @@ function drawPeriod(body) {
       h('button', { class: st.month === 'alle' ? 'on' : '', onclick: () => { st.month = 'alle'; drawPeriod(body); } }, 'Alle')),
     st.mode === 'plan' ? h('button', { class: 'btn light sm', onclick: () => autoPlan(p, days, drivers, body) }, icon('sparkles', 17), 'Vorschlag erstellen') : null,
     h('a', { class: 'btn light sm', href: `#/druck/${p.id}/${st.month === 'alle' ? '' : st.month}`, target: '_blank' }, icon('printer', 17), 'Drucken / PDF'),
-    st.mode === 'plan' ? h('button', { class: 'btn light sm', onclick: () => teamsModal(p, days, drivers) }, icon('megaphone', 17), 'Teams-Text') : null,
+    h('button', { class: 'btn light sm', onclick: () => teamsModal(p, days, drivers) }, icon('megaphone', 17), 'Teams-Text'),
     h('button', { class: 'btn ghost sm', onclick: () => editPeriodModal(p, body) }, icon('pencil', 16), 'Periode'),
     live ? h('button', { class: 'btn ghost sm', onclick: () => logModal(p) }, icon('history', 16), 'Änderungen') : null,
     h('span', { class: 'grow' }), saving);

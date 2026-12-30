@@ -9,7 +9,7 @@ with sync_playwright() as p:
     a.wait_for_selector('text=Perioden'); hrefs=['#/admin/periode/'+i for i in ['6d032561-ce87-4cf2-99a8-e24e289e2e5d', '0b689256-81b7-45aa-9cdd-bff135966846', '97b0d524-2747-4971-8581-4edb06f4c80a', '6e35a8db-35c5-43bc-8cc2-9903a05510a3', '2ace5b7c-147e-4a80-af9c-a645b72f2e4e', '0c1dc849-9216-4570-be52-3c8940ab34ef']][::-1]; print(hrefs)
     for href in hrefs:
         a.goto(BASE+href); a.wait_for_selector('table.plan')
-        if a.locator('.view-toggle button:text-is("Einsatzplan")').count(): a.click('.view-toggle button:text-is("Einsatzplan")')
+        pass
         a.click('button:has-text("Teams-Text")'); a.wait_for_selector('.teams-preview')
         a.wait_for_timeout(300)
         print(href, '|', a.inner_text('.modal p.small.muted'))
