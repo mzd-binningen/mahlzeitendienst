@@ -233,12 +233,14 @@ function teamsModal(p, days, drivers) {
     }
     const parts = [`<p><b>Mahlzeitendienst – wir suchen noch Fahrerinnen und Fahrer (${esc(label)})</b></p>`,
       `<p>Hallo zusammen<br>An diesen Tagen fehlt uns noch jemand. Der Einsatz ist jeweils von 11 bis 13 Uhr.</p>`];
-    for (const { day, on } of list) {
+    const und = n => n.length > 1 ? n.slice(0, -1).join(', ') + ' und ' + n[n.length - 1] : n[0];
+    const items = list.map(({ day, on }) => {
       const miss = day.required - on.length;
-      parts.push(`<p><b>${esc(fmtFull(day.date))}</b><br>Es braucht ${day.required} Fahrer:innen, es fehl${miss === 1 ? 't' : 'en'} noch ${miss}.` +
-        (day.note ? `<br><i>${esc(day.note)}</i>` : '') + `<br>Bereits eingeteilt:</p>` +
-        `<ul>${on.length ? on.map(n => `<li>${esc(n)}</li>`).join('') : '<li>noch niemand</li>'}</ul>`);
-    }
+      const wd = fmtFull(day.date).split(',')[0];
+      const who = on.length ? `es fahr${on.length === 1 ? 't' : 'en'} ${und(on)}` : 'es fährt noch niemand';
+      return `<li>${esc(wd)}, ${esc(fmtDate(day.date))}, ${miss} Fahrer benötigt, ${esc(who)}${day.note ? ` (${esc(day.note)})` : ''}</li>`;
+    });
+    parts.push(`<ul>${items.join('')}</ul>`);
     parts.push(`<p>Wer an einem dieser Tage fahren kann, trägt sich bitte im Tool ein oder meldet sich im Büro. Vielen Dank!<br><a href="${esc(link)}">${esc(link)}</a></p>`);
     preview.innerHTML = parts.join('');
     const total = list.reduce((a, x) => a + x.day.required - x.on.length, 0);
@@ -249,7 +251,7 @@ function teamsModal(p, days, drivers) {
   const plain = () => {
     const out = [];
     for (const el of preview.childNodes) {
-      if (el.nodeName === 'UL') { if (out[out.length - 1] === '') out.pop(); for (const li of el.querySelectorAll('li')) out.push('• ' + li.innerText.trim()); out.push(''); }
+      if (el.nodeName === 'UL') { for (const li of el.querySelectorAll('li')) out.push('• ' + li.innerText.trim()); out.push(''); }
       else { const t = (el.innerText ?? el.textContent).trim(); if (t) out.push(t, ''); }
     }
     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
